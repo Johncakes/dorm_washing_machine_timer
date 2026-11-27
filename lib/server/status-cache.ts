@@ -1,11 +1,11 @@
 import "server-only";
-import type { LiveWasherState } from "@/lib/laundry/types";
+import type { LiveMachineState } from "@/lib/laundry/types";
 
 /** How long one SmartThings read is reused for a session. */
 export const CACHE_TTL_MS = 8_000;
 const MAX_ENTRIES = 100;
 
-type Entry = { state: LiveWasherState; until: number } | { pending: Promise<LiveWasherState>; until: 0 };
+type Entry = { state: LiveMachineState[]; until: number } | { pending: Promise<LiveMachineState[]>; until: 0 };
 
 // Next.js bundles each route separately, so module-level state isn't guaranteed to be
 // shared between routes. Keep the cache on globalThis so connect/status/disconnect see one map.
@@ -21,7 +21,7 @@ function prune(now: number) {
   for (const [id, entry] of cache) if ("state" in entry && entry.until < now) cache.delete(id);
 }
 
-export function rememberStatus(sessionId: string, state: LiveWasherState) {
+export function rememberStatus(sessionId: string, state: LiveMachineState[]) {
   cache.set(sessionId, { state, until: Date.now() + CACHE_TTL_MS });
 }
 
@@ -33,7 +33,7 @@ export function forgetStatus(sessionId: string) {
  * Returns the cached state if it is fresh. Otherwise calls `read`, sharing a single
  * in-flight request between concurrent callers. Failures are not cached.
  */
-export async function cachedStatus(sessionId: string, read: () => Promise<LiveWasherState>): Promise<LiveWasherState> {
+export async function cachedStatus(sessionId: string, read: () => Promise<LiveMachineState[]>): Promise<LiveMachineState[]> {
   const now = Date.now();
   prune(now);
   const entry = cache.get(sessionId);

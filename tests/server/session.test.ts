@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { openSession, sealSession, sessionCookie, clearedSessionCookie, readSessionCookie } from "@/lib/server/session";
-import { DEVICE_ID, SESSION_KEY, TOKEN } from "../helpers";
+import { SESSION_KEY, TOKEN } from "../helpers";
 
-const session = () => ({ id: crypto.randomUUID(), userId: "owner", token: TOKEN, deviceId: DEVICE_ID, expiresAt: Date.now() + 60_000 });
+const session = () => ({ id: crypto.randomUUID(), userId: "owner", token: TOKEN, expiresAt: Date.now() + 60_000 });
 
 describe("session encryption", () => {
   it("round-trips and never contains the token in plain text", async () => {
@@ -20,10 +20,6 @@ describe("session encryption", () => {
     expect(await openSession(undefined, SESSION_KEY, "owner")).toBeNull();
   });
 
-  it("rejects sessions for a different device", async () => {
-    const value = await sealSession({ ...session(), deviceId: "other" }, SESSION_KEY);
-    expect(await openSession(value, SESSION_KEY, "owner")).toBeNull();
-  });
 });
 
 describe("session cookie", () => {

@@ -1,6 +1,12 @@
 # 율곡관 세탁실 연결 테스트
 
-The dashboard has a SmartThings connection dialog and runs on the owner's own machine. Samsung read-only access is tested against washer 5; the other nine devices are unconnected.
+The dashboard has a SmartThings connection dialog and runs on the owner's own machine. Samsung read-only access is tested against washer 5; the other nine machines are not registered yet.
+
+## Adding machines
+
+Machines are listed in `lib/server/devices.ts`, one line per machine: its kind (`washer` or `dryer`), dashboard number (1–5) and SmartThings `deviceId`. Find the device IDs with `GET https://api.smartthings.com/v1/devices` using the same token. Device IDs are not secret, but the token is. One token with the "See all devices" (`r:devices:*`) scope reads every machine registered to the Samsung account that created it. Machines that aren't listed stay "unknown".
+
+Each poll reads every listed machine in parallel, using up to two Samsung requests per machine (status and health). If one machine fails, only that machine shows as unavailable. An expired token, a plan or usage block, a rate limit, or every machine failing ends the whole poll with one error. Dryer readings use `samsungce.dryerOperatingState` / `dryerOperatingState` and have only been checked against mock responses, not a real dryer.
 
 ## Runtime configuration
 

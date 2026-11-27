@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useReducer } from "react";
 import { laundryApi } from "@/lib/laundry/api-client";
 import type { LivePhase } from "@/lib/laundry/connection-copy";
-import { LIVE_WASHER_ID, POLL_INTERVAL_MS, type ApiError, type LiveWasherState, type Machine } from "@/lib/laundry/types";
+import { POLL_INTERVAL_MS, type ApiError, type LiveMachineState } from "@/lib/laundry/types";
 import { usePageVisible } from "./usePageVisible";
 
 export interface Feedback {
@@ -15,8 +15,8 @@ interface State {
   /** A session exists and we should keep polling. */
   active: boolean;
   phase: LivePhase;
-  /** Latest washer 5 reading, or an "unavailable" placeholder after a failed poll. */
-  washer: Machine | null;
+  /** Latest reading of every configured machine; marked "unavailable" after a failed poll. */
+  liveMachines: LiveMachineState[];
   lastChecked: string | null;
   lastDeviceUpdate: string | null;
   /** Overrides the default banner text (e.g. the last error). */
@@ -30,10 +30,10 @@ interface State {
 type Action =
   | { type: "sessionRestored" }
   | { type: "setupError"; message: string }
-  | { type: "live"; state: LiveWasherState }
+  | { type: "live"; machines: LiveMachineState[] }
   | { type: "pollFailed"; error: ApiError }
   | { type: "connecting" }
-  | { type: "connected"; state: LiveWasherState }
+  | { type: "connected"; machines: LiveMachineState[] }
   | { type: "connectFailed"; error: ApiError }
   | { type: "disconnecting" }
   | { type: "disconnected" }
@@ -43,7 +43,7 @@ type Action =
 const initialState: State = {
   active: false,
   phase: "disconnected",
-  washer: null,
+  liveMachines: [],
   lastChecked: null,
   lastDeviceUpdate: null,
   notice: null,
@@ -58,16 +58,36 @@ const SESSION_ENDED = new Set(["TOKEN_EXPIRED", "NOT_CONNECTED"]);
 /** Errors that retrying won't fix. */
 const STOP_POLLING = new Set(["BAD_RESPONSE", "PLAN_REQUIRED", "PERMISSION"]);
 
-function applyLive(state: State, live: LiveWasherState): State {
+/** The most recent time any machine reported a value to Samsung. */
+function latestUpdate(machines: readonly LiveMachineState[]): string | null {
+  let latest: string | null = null;
+
+  for (const { updatedAt } of machines) if (updatedAt && (!latest || Date.parse(updatedAt) > Date.parse(latest))) latest = updatedAt;
+
+  return latest;
+}
+
+function applyLive(state: State, machines: LiveMachineState[]): State {
   return {
     ...state,
     active: true,
     phase: "connected",
-    washer: { ...live, id: LIVE_WASHER_ID, live: true },
-    lastChecked: live.checkedAt,
-    lastDeviceUpdate: live.updatedAt,
+    liveMachines: machines,
+    lastChecked: machines[0]?.checkedAt ?? null,
+    lastDeviceUpdate: latestUpdate(machines),
     notice: null,
   };
+}
+
+/** Keeps which machines are connected, but stops showing their last readings. */
+const markUnavailable = (machines: readonly LiveMachineState[]): LiveMachineState[] =>
+  machines.map((m) => ({ ...m, status: "unavailable", remaining: null, progress: null, course: "최신 정보를 확인하지 못했어요" }));
+
+function connectedMessage(machines: readonly LiveMachineState[]): string {
+  const unread = machines.filter((m) => m.status === "unavailable").length;
+  const base = `기기 ${machines.length}대 연결을 확인했어요. 이제 10초마다 실제 상태를 확인합니다.`;
+
+  return unread ? `${base} 그중 ${unread}대는 아직 상태를 받지 못했어요.` : base;
 }
 
 function reducer(state: State, action: Action): State {
@@ -77,7 +97,7 @@ function reducer(state: State, action: Action): State {
     case "setupError":
       return { ...state, notice: action.message };
     case "live":
-      return applyLive(state, action.state);
+      return applyLive(state, action.machines);
     case "pollFailed": {
       const { error } = action;
       const ended = SESSION_ENDED.has(error.code);
@@ -86,7 +106,7 @@ function reducer(state: State, action: Action): State {
         ...state,
         active: state.active && !ended && !STOP_POLLING.has(error.code),
         phase: ended ? "expired" : "error",
-        washer: { id: LIVE_WASHER_ID, status: "unavailable", course: "최신 정보를 확인하지 못했어요", live: true },
+        liveMachines: markUnavailable(state.liveMachines),
         notice: error.message,
         feedback: { message: error.message, success: false },
       };
@@ -96,9 +116,9 @@ function reducer(state: State, action: Action): State {
       return { ...state, connecting: true, feedback: null };
     case "connected":
       return {
-        ...applyLive(state, action.state),
+        ...applyLive(state, action.machines),
         connecting: false,
-        feedback: { message: "5번 세탁기 연결을 확인했어요. 이제 10초마다 실제 상태를 확인합니다.", success: true },
+        feedback: { message: connectedMessage(action.machines), success: true },
       };
     case "connectFailed":
       return { ...state, connecting: false, feedback: { message: action.error.message, success: false } };
@@ -157,7 +177,7 @@ export function useLiveConnection() {
 
       if (cancelled) return;
 
-      if (result.ok) dispatch({ type: "live", state: result.data.state });
+      if (result.ok) dispatch({ type: "live", machines: result.data.machines });
       else dispatch({ type: "pollFailed", error: result.error });
 
       timer = setTimeout(poll, result.ok ? POLL_INTERVAL_MS : retryDelay(result.error));
@@ -176,7 +196,7 @@ export function useLiveConnection() {
 
     const result = await laundryApi.connect(token);
 
-    if (result.ok) dispatch({ type: "connected", state: result.data.state });
+    if (result.ok) dispatch({ type: "connected", machines: result.data.machines });
     else dispatch({ type: "connectFailed", error: result.error });
   }, []);
 
@@ -191,7 +211,7 @@ export function useLiveConnection() {
 
   const setFeedback = useCallback((feedback: Feedback | null) => dispatch({ type: "feedback", feedback }), []);
 
-  return { ...state, visible, connect, disconnect, setFeedback };
+  return { ...state, liveCount: state.liveMachines.length, visible, connect, disconnect, setFeedback };
 }
 
 export type LiveConnection = ReturnType<typeof useLiveConnection>;

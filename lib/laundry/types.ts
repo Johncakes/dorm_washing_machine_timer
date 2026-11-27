@@ -5,17 +5,18 @@ import type {
   ConnectRequestSchema,
   DisconnectRequestSchema,
   DisconnectResponseSchema,
-  LiveWasherStateSchema,
+  LiveMachineStateSchema,
+  MachineKindSchema,
   MachineStatusSchema,
   SessionResponseSchema,
   StatusResponseSchema,
 } from "./schemas";
 
-export type MachineKind = "washer" | "dryer";
+export type MachineKind = z.infer<typeof MachineKindSchema>;
 
 export type MachineStatus = z.infer<typeof MachineStatusSchema>;
 
-/** A machine as the dashboard draws it: demo data, an unconnected slot, or the live washer. */
+/** A machine as the dashboard draws it: demo data, an unconnected slot, or a live reading. */
 export interface Machine {
   id: number;
   status: MachineStatus;
@@ -34,7 +35,7 @@ export interface Machine {
   updatedAt?: string | null;
 }
 
-export type LiveWasherState = z.infer<typeof LiveWasherStateSchema>;
+export type LiveMachineState = z.infer<typeof LiveMachineStateSchema>;
 
 export type ApiError = z.infer<typeof ApiErrorSchema>;
 
@@ -50,6 +51,4 @@ export type ConnectRequest = z.infer<typeof ConnectRequestSchema>;
 
 export type DisconnectRequest = z.infer<typeof DisconnectRequestSchema>;
 
-/** The only washer currently registered in SmartThings. */
-export const LIVE_WASHER_ID = 5;
 export const POLL_INTERVAL_MS = 10_000;

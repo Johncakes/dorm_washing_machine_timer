@@ -1,13 +1,11 @@
 import "server-only";
 import { z } from "zod";
-import { DEVICE_ID } from "./smartthings";
 
 /** Session stored, encrypted, in the browser cookie. */
 const SessionSchema = z.object({
   id: z.string(),
   userId: z.string(),
   token: z.string(),
-  deviceId: z.string(),
   expiresAt: z.number(),
 });
 
@@ -21,7 +19,8 @@ const SECURE_COOKIE = "__Host-laundry-session";
 const PLAIN_COOKIE = "laundry-session";
 
 // Binds ciphertexts to this purpose so they can't be replayed as another kind of value.
-const AAD = new TextEncoder().encode("laundry-session/v1");
+// v2 dropped the single-device binding, so v1 cookies no longer open.
+const AAD = new TextEncoder().encode("laundry-session/v2");
 const MAX_COOKIE_LENGTH = 3800;
 
 /** A session key is 32 bytes as 64 lowercase hex characters. */
@@ -49,7 +48,7 @@ export async function sealSession(session: Session, secret: string): Promise<str
   return `${base64url(iv)}.${base64url(new Uint8Array(cipher))}`;
 }
 
-/** Returns the session only if it decrypts, belongs to `userId`, targets our device, and hasn't expired. */
+/** Returns the session only if it decrypts, belongs to `userId`, and hasn't expired. */
 export async function openSession(
   value: string | undefined,
   secret: string,
@@ -73,7 +72,7 @@ export async function openSession(
     if (!parsed.success) return null;
 
     const session = parsed.data;
-    const valid = session.userId === userId && session.expiresAt > now && session.deviceId === DEVICE_ID;
+    const valid = session.userId === userId && session.expiresAt > now;
 
     return valid ? session : null;
   } catch {

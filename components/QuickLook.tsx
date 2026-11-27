@@ -4,7 +4,7 @@ import type { Machine, MachineKind } from "@/lib/laundry/types";
 interface QuickLookProps {
   machines: Machine[];
   kind: MachineKind;
-  /** The live washer, when connected and showing washers. */
+  /** A live machine of the shown kind, when connected. */
   connectedMachine: Machine | null;
   recordLabel: string;
 }
@@ -27,7 +27,7 @@ export function QuickLook({ machines, kind, connectedMachine, recordLabel }: Qui
     );
     caption = `${soonest.course ?? ""}${isNumber(soonest.progress) ? ` · 진행률 ${soonest.progress}%` : ""}`;
   } else if (connectedMachine) {
-    name = machineName("washer", connectedMachine.id);
+    name = machineName(kind, connectedMachine.id);
     time = STATUS_LABELS[connectedMachine.status];
     caption = connectedMachine.course || "남은 시간은 작동 중에 표시돼요";
   } else {

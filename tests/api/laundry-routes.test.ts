@@ -6,11 +6,11 @@ import { GET as status } from "@/app/api/laundry/status/route";
 import { LOCAL_USER } from "@/lib/server/guard";
 import { sealSession } from "@/lib/server/session";
 import { clearStatusCache } from "@/lib/server/status-cache";
-import { DEVICE_ID, SESSION_KEY, TOKEN, apiRequest, cookiePair, healthySamsung, mockSamsung, noSamsung, runningWasher } from "../helpers";
+import { SESSION_KEY, TOKEN, apiRequest, cookiePair, healthySamsung, mockSamsung, noSamsung, runningWasher } from "../helpers";
 
 const sealedCookie = async () =>
   `laundry-session=${await sealSession(
-    { id: crypto.randomUUID(), userId: LOCAL_USER, token: TOKEN, deviceId: DEVICE_ID, expiresAt: Date.now() + 60_000 },
+    { id: crypto.randomUUID(), userId: LOCAL_USER, token: TOKEN, expiresAt: Date.now() + 60_000 },
     SESSION_KEY,
   )}`;
 
@@ -52,11 +52,11 @@ describe("connect → status → disconnect", () => {
     expect(setCookie).not.toContain(TOKEN);
     const text = await response.text();
     expect(text).not.toContain(TOKEN);
-    expect(JSON.parse(text).state.remaining).toBe(100);
+    expect(JSON.parse(text).machines[0].remaining).toBe(100);
 
     const cookie = cookiePair(setCookie);
-    expect(await (await session(apiRequest("session", { cookie }))).json()).toMatchObject({ connected: true, deviceId: DEVICE_ID });
-    expect((await (await status(apiRequest("status", { cookie }))).json()).state.remaining).toBe(100);
+    expect(await (await session(apiRequest("session", { cookie }))).json()).toMatchObject({ connected: true, machineCount: 1 });
+    expect((await (await status(apiRequest("status", { cookie }))).json()).machines[0].remaining).toBe(100);
 
     const out = await disconnect(apiRequest("disconnect", { method: "POST", body: {}, cookie }));
     expect(out.status).toBe(200);
@@ -80,11 +80,11 @@ describe("connect → status → disconnect", () => {
       }),
     );
 
-    expect((await (await status(apiRequest("status", { cookie }))).json()).state.remaining).toBe(96);
+    expect((await (await status(apiRequest("status", { cookie }))).json()).machines[0].remaining).toBe(96);
     remaining = 90;
     const [a, b] = await Promise.all([status(apiRequest("status", { cookie })), status(apiRequest("status", { cookie }))]);
-    expect((await a.json()).state.remaining).toBe(96);
-    expect((await b.json()).state.remaining).toBe(96);
+    expect((await a.json()).machines[0].remaining).toBe(96);
+    expect((await b.json()).machines[0].remaining).toBe(96);
     expect(fetch).toHaveBeenCalledTimes(2); // one /status + one /health
   });
 

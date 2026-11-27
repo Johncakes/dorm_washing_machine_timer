@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useLiveConnection } from "@/hooks/useLiveConnection";
 import { badge, bannerText, recordLabel, summaryMode, syncText } from "@/lib/laundry/connection-copy";
 import { KIND_LABELS } from "@/lib/laundry/format";
-import { EXAMPLE_MACHINES, withLiveWasher } from "@/lib/laundry/machines";
+import { EXAMPLE_MACHINES, withLiveMachines } from "@/lib/laundry/machines";
 import type { MachineKind } from "@/lib/laundry/types";
 import { ConnectionDialog } from "./ConnectionDialog";
 import { Header } from "./Header";
@@ -28,9 +28,9 @@ export function LaundryDashboard() {
 
   // Examples are never shown over live data.
   const exampleMode = exampleToggle && !live.active;
-  const machines = (exampleMode ? EXAMPLE_MACHINES : withLiveWasher(live.washer))[kind];
+  const machines = (exampleMode ? EXAMPLE_MACHINES : withLiveMachines(live.liveMachines))[kind];
   const selected = machines.find((m) => m.id === selectedId) ?? null;
-  const connectedMachine = !exampleMode && kind === "washer" && live.active ? machines[4] : null;
+  const connectedMachine = !exampleMode && live.active ? (machines.find((m) => m.live) ?? null) : null;
   const status = badge(live);
 
   const openConnection = () => {

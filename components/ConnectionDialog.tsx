@@ -44,13 +44,13 @@ export function ConnectionDialog(props: ConnectionDialogProps) {
   return (
     <Modal open={open} onClose={onClose} id="connection-dialog" labelledBy="connection-title">
       <div className="dialog-header">
-        <span className="dialog-kicker">관리자 · 한 대 연결 테스트</span>
+        <span className="dialog-kicker">관리자 · 로컬 연결 테스트</span>
         <button type="button" aria-label="연결 창 닫기" onClick={onClose}>
           ×
         </button>
       </div>
       <h2 id="connection-title">SmartThings 연결</h2>
-      <p className="connection-description">율곡관 세탁기 5번의 작동 상태와 남은 시간을 10초마다 확인합니다.</p>
+      <p className="connection-description">등록된 율곡관 세탁기·건조기의 작동 상태와 남은 시간을 10초마다 확인합니다.</p>
       <form id="connection-form" onSubmit={handleSubmit}>
         <label htmlFor="samsung-token">SmartThings 조회용 토큰</label>
         <input
@@ -69,7 +69,7 @@ export function ConnectionDialog(props: ConnectionDialogProps) {
           ‘모든 디바이스 표시·보기’ 권한으로 발급한 토큰을 입력하세요. 관리·제어 권한은 필요하지 않아요.
         </p>
         <button className="primary-button" type="submit" disabled={connecting}>
-          {connecting ? "삼성에서 상태 확인 중…" : "5번 세탁기 연결"}
+          {connecting ? "삼성에서 상태 확인 중…" : "SmartThings 연결"}
         </button>
       </form>
       <p className={`connection-feedback${feedback?.success ? " success" : ""}`} role="status" aria-live="polite">

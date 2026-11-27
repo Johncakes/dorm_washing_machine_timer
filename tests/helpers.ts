@@ -23,6 +23,14 @@ export interface RawWasherStatus {
         washerJobPhase?: RawAttribute;
       };
       washerOperatingState?: { machineState?: RawAttribute; completionTime?: RawAttribute };
+      "samsungce.dryerOperatingState"?: {
+        operatingState?: RawAttribute;
+        remainingTime?: RawAttribute;
+        operationTime?: RawAttribute;
+        progress?: RawAttribute;
+        dryerJobPhase?: RawAttribute;
+      };
+      dryerOperatingState?: { machineState?: RawAttribute; completionTime?: RawAttribute };
     };
   };
 }
@@ -36,6 +44,20 @@ export const runningWasher: RawWasherStatus = {
         operationTime: { value: 146 },
         progress: { value: 32 },
         washerJobPhase: { value: "drumCleaning" },
+      },
+    },
+  },
+};
+
+export const runningDryer: RawWasherStatus = {
+  components: {
+    main: {
+      "samsungce.dryerOperatingState": {
+        operatingState: { value: "running" },
+        remainingTime: { value: 42, timestamp: "2026-11-06T12:34:00Z" },
+        operationTime: { value: 80 },
+        progress: { value: 48 },
+        dryerJobPhase: { value: "drying" },
       },
     },
   },

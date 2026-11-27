@@ -1,6 +1,8 @@
-import { LIVE_WASHER_ID, type Machine, type MachineKind } from "./types";
+import type { LiveMachineState, Machine, MachineKind } from "./types";
 
 export const MACHINES_PER_KIND = 5;
+
+export const TOTAL_MACHINES = MACHINES_PER_KIND * 2;
 
 /** Every machine before any connection: unknown status. */
 export function unconnectedMachines(): Record<MachineKind, Machine[]> {
@@ -30,11 +32,15 @@ export const EXAMPLE_MACHINES: Record<MachineKind, Machine[]> = {
   ],
 };
 
-/** Real machines with the live washer (if any) slotted in. */
-export function withLiveWasher(liveWasher: Machine | null): Record<MachineKind, Machine[]> {
+/** Real machines with each live reading slotted into its numbered place. */
+export function withLiveMachines(live: readonly LiveMachineState[]): Record<MachineKind, Machine[]> {
   const machines = unconnectedMachines();
 
-  if (liveWasher) machines.washer[LIVE_WASHER_ID - 1] = { ...liveWasher, id: LIVE_WASHER_ID, live: true };
+  for (const reading of live) {
+    const slot = reading.id - 1;
+
+    if (slot >= 0 && slot < MACHINES_PER_KIND) machines[reading.kind][slot] = reading;
+  }
 
   return machines;
 }

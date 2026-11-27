@@ -1,10 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { DeviceHealthSchema, DeviceStatusSchema, normalizeStatus } from "@/lib/server/smartthings";
-import { type RawAttribute, type RawWasherStatus, runningWasher } from "../helpers";
+import type { MachineKind } from "@/lib/laundry/types";
+import type { DeviceEntry } from "@/lib/server/devices";
+import { DeviceHealthSchema, DeviceStatusSchema, UpstreamError, normalizeStatus, readMachineStatuses } from "@/lib/server/smartthings";
+import { type RawAttribute, type RawWasherStatus, TOKEN, mockSamsung, runningDryer, runningWasher } from "../helpers";
 
-/** Parses raw JSON the same way `readWasherStatus` does, then normalizes it. */
-const read = (raw: RawWasherStatus | null, health: { state: string } | null, checkedAt?: string) =>
-  normalizeStatus(DeviceStatusSchema.parse(raw), health ? DeviceHealthSchema.parse(health) : null, checkedAt);
+interface Machine {
+  kind: MachineKind;
+  id: number;
+}
+
+const WASHER_5: Machine = { kind: "washer", id: 5 };
+const DRYER_3: Machine = { kind: "dryer", id: 3 };
+
+/** Parses raw JSON the same way `readMachineStatuses` does, then normalizes it. */
+const read = (raw: RawWasherStatus | null, health: { state: string } | null, checkedAt?: string, machine = WASHER_5) =>
+  normalizeStatus(machine, DeviceStatusSchema.parse(raw), health ? DeviceHealthSchema.parse(health) : null, checkedAt);
 
 type ModernPatch = Partial<Record<"operatingState" | "remainingTime" | "operationTime" | "progress", RawAttribute | undefined>>;
 
@@ -20,6 +30,7 @@ const withModern = (patch: ModernPatch): RawWasherStatus => ({
 describe("normalizeStatus", () => {
   it("reports real values from a running washer", () => {
     expect(read(runningWasher, { state: "ONLINE" }, "2026-11-06T12:36:00Z")).toMatchObject({
+      kind: "washer",
       id: 5,
       status: "running",
       remaining: 100,
@@ -71,5 +82,97 @@ describe("normalizeStatus", () => {
 
     expect(state.progress).toBe(100);
     expect(state.total).toBeNull();
+  });
+});
+
+describe("normalizeStatus for dryers", () => {
+  it("reads the dryer capability, not the washer one", () => {
+    expect(read(runningDryer, { state: "ONLINE" }, undefined, DRYER_3)).toMatchObject({
+      kind: "dryer",
+      id: 3,
+      status: "running",
+      remaining: 42,
+      total: 80,
+      progress: 48,
+      course: "건조",
+    });
+
+    // A washer reading on a machine configured as a dryer is ignored, not misread.
+    expect(read(runningWasher, null, undefined, DRYER_3)).toMatchObject({ status: "unavailable", remaining: null });
+  });
+
+  it("uses the dryer fallback course without a job phase", () => {
+    const noPhase: RawWasherStatus = { components: { main: { "samsungce.dryerOperatingState": { operatingState: { value: "running" } } } } };
+
+    expect(read(noPhase, null, undefined, DRYER_3).course).toBe("건조 중");
+  });
+});
+
+const ID_A = "00000000-0000-4000-8000-00000000000a";
+const ID_B = "00000000-0000-4000-8000-00000000000b";
+
+const DEVICES: DeviceEntry[] = [
+  { kind: "washer", id: 1, deviceId: ID_A },
+  { kind: "dryer", id: 2, deviceId: ID_B },
+];
+
+/** Answers per device ID; `fail` maps a device ID to an HTTP status for its /status call. */
+const samsungFor = (fail: Partial<Record<string, number>> = {}) =>
+  mockSamsung((url) => {
+    const deviceId = url.split("/devices/")[1]?.split("/")[0] ?? "";
+    const failStatus = fail[deviceId];
+
+    if (url.endsWith("/health")) return Response.json({ state: "ONLINE" });
+
+    if (failStatus) return new Response("", { status: failStatus });
+
+    return Response.json(deviceId === ID_B ? runningDryer : runningWasher);
+  });
+
+describe("readMachineStatuses", () => {
+  it("reads every configured machine with one shared check time", async () => {
+    const fetch = samsungFor();
+    const machines = await readMachineStatuses(TOKEN, DEVICES);
+
+    expect(machines).toMatchObject([
+      { kind: "washer", id: 1, status: "running", remaining: 100 },
+      { kind: "dryer", id: 2, status: "running", remaining: 42 },
+    ]);
+
+    expect(machines[0]?.checkedAt).toBe(machines[1]?.checkedAt);
+    expect(fetch).toHaveBeenCalledTimes(4);
+  });
+
+  it("shows one failing machine as unavailable and keeps the others", async () => {
+    samsungFor({ [ID_B]: 404 });
+
+    expect(await readMachineStatuses(TOKEN, DEVICES)).toMatchObject([
+      { id: 1, status: "running" },
+      { kind: "dryer", id: 2, status: "unavailable", remaining: null, course: "SmartThings에서 기기를 찾지 못했어요" },
+    ]);
+  });
+
+  it("throws token-wide failures even if other machines succeed", async () => {
+    samsungFor({ [ID_B]: 401 });
+    await expect(readMachineStatuses(TOKEN, DEVICES)).rejects.toMatchObject({ status: 401 });
+
+    samsungFor({ [ID_A]: 429 });
+    await expect(readMachineStatuses(TOKEN, DEVICES)).rejects.toMatchObject({ status: 429 });
+  });
+
+  it("throws when every machine fails, and without any configured machine", async () => {
+    samsungFor({ [ID_A]: 404, [ID_B]: 404 });
+    await expect(readMachineStatuses(TOKEN, DEVICES)).rejects.toMatchObject({ status: 404 });
+    await expect(readMachineStatuses(TOKEN, [])).rejects.toBeInstanceOf(UpstreamError);
+  });
+
+  it("never requests a malformed device ID", async () => {
+    const fetch = samsungFor();
+
+    await expect(readMachineStatuses(TOKEN, [{ kind: "washer", id: 1, deviceId: "../../locations" }])).rejects.toMatchObject({
+      status: 404,
+    });
+
+    expect(fetch).not.toHaveBeenCalled();
   });
 });

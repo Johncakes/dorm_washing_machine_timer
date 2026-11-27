@@ -4,6 +4,9 @@
  */
 import { z } from "zod";
 
+export const MACHINE_KINDS = ["washer", "dryer"] as const;
+export const MachineKindSchema = z.enum(MACHINE_KINDS);
+
 export const MACHINE_STATUSES = ["running", "ready", "paused", "unavailable", "unknown", "error", "offline"] as const;
 export const MachineStatusSchema = z.enum(MACHINE_STATUSES);
 
@@ -32,8 +35,10 @@ export const ApiErrorSchema = z.object({
   retryAfter: z.number().optional(),
 });
 
-/** Washer state returned by `/status` and `/connect`. */
-export const LiveWasherStateSchema = z.object({
+/** One machine's state, as returned by `/status` and `/connect`. */
+export const LiveMachineStateSchema = z.object({
+  kind: MachineKindSchema,
+  /** Machine number shown on the dashboard. */
   id: z.number(),
   status: MachineStatusSchema,
   /** Minutes left, as reported by the device. Only set while running. */
@@ -55,13 +60,15 @@ export const LiveWasherStateSchema = z.object({
 
 export const SessionResponseSchema = z.object({
   connected: z.boolean(),
-  deviceId: z.string().nullable(),
+  /** How many machines this server reads from SmartThings. */
+  machineCount: z.number(),
   pollIntervalMs: z.number(),
 });
 
 export const StatusResponseSchema = z.object({
   connected: z.literal(true),
-  state: LiveWasherStateSchema,
+  /** Every configured machine. A machine whose read failed has status "unavailable". */
+  machines: z.array(LiveMachineStateSchema),
   pollIntervalMs: z.number(),
 });
 

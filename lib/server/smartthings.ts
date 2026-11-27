@@ -1,9 +1,8 @@
 import "server-only";
 import { z } from "zod";
-import { LIVE_WASHER_ID, type LiveWasherState, type MachineStatus } from "@/lib/laundry/types";
+import type { LiveMachineState, MachineKind, MachineStatus } from "@/lib/laundry/types";
+import { DEVICES, type DeviceEntry } from "./devices";
 
-/** SmartThings device ID of washer 5. */
-export const DEVICE_ID = "0b3ccce9-6d58-fbc3-52ab-5dae2abb1ff4";
 const API_BASE = "https://api.smartthings.com/v1/devices";
 const TIMEOUT_MS = 8_000;
 
@@ -35,6 +34,10 @@ const JOB_PHASES = [
   "spinning",
   "finish",
   "finished",
+  "drying",
+  "cooling",
+  "wrinklePrevent",
+  "weightSensing",
   "none",
 ] as const;
 
@@ -48,26 +51,32 @@ const attribute = <V extends z.ZodType>(value: V) =>
     .optional()
     .catch(undefined);
 
-const ModernCapabilitySchema = z
-  .object({
-    operatingState: attribute(z.enum(MODERN_STATES)),
-    remainingTime: attribute(z.number()),
-    operationTime: attribute(z.number()),
-    progress: attribute(z.number()),
-    washerJobPhase: attribute(z.enum(JOB_PHASES)),
-    washerJobState: attribute(z.enum(JOB_PHASES)),
-  })
-  .optional()
-  .catch(undefined);
+// Washers and dryers report the same fields; only the capability and job-phase names differ.
+const ModernBaseSchema = z.object({
+  operatingState: attribute(z.enum(MODERN_STATES)),
+  remainingTime: attribute(z.number()),
+  operationTime: attribute(z.number()),
+  progress: attribute(z.number()),
+});
 
-const LegacyCapabilitySchema = z
-  .object({
-    machineState: attribute(z.enum(LEGACY_STATES)),
-    washerJobState: attribute(z.enum(JOB_PHASES)),
-    completionTime: attribute(z.string()),
-  })
-  .optional()
-  .catch(undefined);
+const LegacyBaseSchema = z.object({
+  machineState: attribute(z.enum(LEGACY_STATES)),
+  completionTime: attribute(z.string()),
+});
+
+const lenient = <S extends z.ZodObject>(schema: S) => schema.optional().catch(undefined);
+
+const ModernWasherSchema = lenient(
+  ModernBaseSchema.extend({ washerJobPhase: attribute(z.enum(JOB_PHASES)), washerJobState: attribute(z.enum(JOB_PHASES)) }),
+);
+
+const LegacyWasherSchema = lenient(LegacyBaseSchema.extend({ washerJobState: attribute(z.enum(JOB_PHASES)) }));
+
+const ModernDryerSchema = lenient(
+  ModernBaseSchema.extend({ dryerJobPhase: attribute(z.enum(JOB_PHASES)), dryerJobState: attribute(z.enum(JOB_PHASES)) }),
+);
+
+const LegacyDryerSchema = lenient(LegacyBaseSchema.extend({ dryerJobState: attribute(z.enum(JOB_PHASES)) }));
 
 /** `GET /devices/{id}/status`. Anything unexpected parses to an empty reading. */
 export const DeviceStatusSchema = z
@@ -76,8 +85,10 @@ export const DeviceStatusSchema = z
       .object({
         main: z
           .object({
-            "samsungce.washerOperatingState": ModernCapabilitySchema,
-            washerOperatingState: LegacyCapabilitySchema,
+            "samsungce.washerOperatingState": ModernWasherSchema,
+            washerOperatingState: LegacyWasherSchema,
+            "samsungce.dryerOperatingState": ModernDryerSchema,
+            dryerOperatingState: LegacyDryerSchema,
           })
           .optional()
           .catch(undefined),
@@ -93,6 +104,31 @@ export const DeviceHealthSchema = z.object({ state: z.string().optional().catch(
 export type DeviceStatus = z.infer<typeof DeviceStatusSchema>;
 
 export type DeviceHealth = z.infer<typeof DeviceHealthSchema>;
+
+type JobPhase = (typeof JOB_PHASES)[number];
+
+/** The kind-independent part of one reading. */
+interface Capabilities {
+  modern: z.infer<typeof ModernBaseSchema> | undefined;
+  legacy: z.infer<typeof LegacyBaseSchema> | undefined;
+  phase: JobPhase | null | undefined;
+}
+
+function capabilitiesFor(kind: MachineKind, device: DeviceStatus): Capabilities {
+  const main = device.components?.main;
+
+  if (kind === "washer") {
+    const modern = main?.["samsungce.washerOperatingState"];
+    const legacy = main?.washerOperatingState;
+
+    return { modern, legacy, phase: modern?.washerJobPhase?.value ?? modern?.washerJobState?.value ?? legacy?.washerJobState?.value };
+  }
+
+  const modern = main?.["samsungce.dryerOperatingState"];
+  const legacy = main?.dryerOperatingState;
+
+  return { modern, legacy, phase: modern?.dryerJobPhase?.value ?? modern?.dryerJobState?.value ?? legacy?.dryerJobState?.value };
+}
 
 // --- Mapping ----------------------------------------------------------------
 
@@ -119,13 +155,17 @@ const COURSE_NAMES = {
   spinning: "탈수",
   finish: "완료",
   finished: "완료",
+  drying: "건조",
+  cooling: "냉각",
+  wrinklePrevent: "구김 방지",
+  weightSensing: "무게 감지",
   none: "대기",
 } as const satisfies Record<(typeof JOB_PHASES)[number], string>;
 
-function fallbackCourse(status: MachineStatus): string {
+function fallbackCourse(kind: MachineKind, status: MachineStatus): string {
   switch (status) {
     case "running":
-      return "세탁 중";
+      return kind === "washer" ? "세탁 중" : "건조 중";
     case "paused":
       return "일시정지";
     case "ready":
@@ -145,17 +185,16 @@ function retrySeconds(response: Response): number {
 }
 
 /**
- * Converts a parsed SmartThings washer status into the dashboard's shape.
+ * Converts a parsed SmartThings washer or dryer status into the dashboard's shape.
  * Missing or unreliable values become `null`; they are never guessed.
  */
 export function normalizeStatus(
+  machine: { kind: MachineKind; id: number },
   device: DeviceStatus,
   health: DeviceHealth | null,
   checkedAt = new Date().toISOString(),
-): LiveWasherState {
-  const main = device.components?.main;
-  const modern = main?.["samsungce.washerOperatingState"];
-  const legacy = main?.washerOperatingState;
+): LiveMachineState {
+  const { modern, legacy, phase } = capabilitiesFor(machine.kind, device);
   const healthState = health?.state;
 
   const online = healthState !== "OFFLINE";
@@ -174,15 +213,15 @@ export function normalizeStatus(
   const remaining = status === "running" && remainingValue != null && remainingValue >= 0 ? Math.round(remainingValue) : null;
   const progress = modern?.progress?.value;
   const duration = modern?.operationTime?.value;
-  const phase = modern?.washerJobPhase?.value ?? modern?.washerJobState?.value ?? legacy?.washerJobState?.value;
 
   return {
-    id: LIVE_WASHER_ID,
+    kind: machine.kind,
+    id: machine.id,
     status,
     remaining,
     total: duration != null && duration > 0 ? duration : null,
     progress: progress == null ? null : Math.min(100, Math.max(0, progress)),
-    course: phase ? COURSE_NAMES[phase] : fallbackCourse(status),
+    course: phase ? COURSE_NAMES[phase] : fallbackCourse(machine.kind, status),
     online,
     healthKnown: healthState !== undefined,
     checkedAt,
@@ -194,12 +233,22 @@ export function normalizeStatus(
 
 // --- HTTP -------------------------------------------------------------------
 
+const DEVICE_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /** GETs a device endpoint and parses it with `schema`. Unparseable bodies are a 502. */
-async function samsungGet<S extends z.ZodType>(path: "/status" | "/health", token: string, schema: S): Promise<z.infer<S>> {
+async function samsungGet<S extends z.ZodType>(
+  deviceId: string,
+  path: "/status" | "/health",
+  token: string,
+  schema: S,
+): Promise<z.infer<S>> {
+  // Device IDs come from config; never let a malformed one change the request path.
+  if (!DEVICE_ID_PATTERN.test(deviceId)) throw new UpstreamError(404);
+
   let response: Response;
 
   try {
-    response = await fetch(`${API_BASE}/${DEVICE_ID}${path}`, {
+    response = await fetch(`${API_BASE}/${deviceId}${path}`, {
       method: "GET",
       headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
       signal: AbortSignal.timeout(TIMEOUT_MS),
@@ -226,12 +275,80 @@ async function samsungGet<S extends z.ZodType>(path: "/status" | "/health", toke
   return parsed.data;
 }
 
-/** Reads washer 5. Health is optional: if it fails, the device is assumed online. */
-export async function readWasherStatus(token: string): Promise<LiveWasherState> {
-  const [device, health] = await Promise.all([
-    samsungGet("/status", token, DeviceStatusSchema),
-    samsungGet("/health", token, DeviceHealthSchema).catch(() => null),
+/** Reads one machine. Health is optional: if it fails, the device is assumed online. */
+async function readDevice(device: DeviceEntry, token: string, checkedAt: string): Promise<LiveMachineState> {
+  const [status, health] = await Promise.all([
+    samsungGet(device.deviceId, "/status", token, DeviceStatusSchema),
+    samsungGet(device.deviceId, "/health", token, DeviceHealthSchema).catch(() => null),
   ]);
 
-  return normalizeStatus(device, health);
+  return normalizeStatus(device, status, health, checkedAt);
+}
+
+/** Reads one machine, returning its failure instead of throwing so the others still count. */
+async function settle(device: DeviceEntry, token: string, checkedAt: string): Promise<LiveMachineState | UpstreamError> {
+  try {
+    return await readDevice(device, token, checkedAt);
+  } catch (error) {
+    return error instanceof UpstreamError ? error : new UpstreamError(503);
+  }
+}
+
+/** Placeholder for a configured machine whose read failed while others succeeded. */
+function unreadable(device: DeviceEntry, error: UpstreamError, checkedAt: string): LiveMachineState {
+  const course =
+    error.status === 404
+      ? "SmartThings에서 기기를 찾지 못했어요"
+      : error.status === 403
+        ? "이 기기를 볼 권한이 없어요"
+        : "최신 정보를 확인하지 못했어요";
+
+  return {
+    kind: device.kind,
+    id: device.id,
+    status: "unavailable",
+    remaining: null,
+    total: null,
+    progress: null,
+    course,
+    online: false,
+    healthKnown: false,
+    checkedAt,
+    updatedAt: null,
+    completionTime: null,
+    live: true,
+  };
+}
+
+/** Failures that apply to the whole token rather than one machine, highest priority first. */
+const TOKEN_WIDE_STATUSES = [401, 402, 429];
+
+/**
+ * Reads every configured machine in parallel. A single failing machine comes back as
+ * "unavailable". Token-wide failures (expired, plan, rate limit), or every machine
+ * failing, throw one UpstreamError for the caller to map.
+ */
+export async function readMachineStatuses(
+  token: string,
+  devices: readonly DeviceEntry[] = DEVICES,
+): Promise<LiveMachineState[]> {
+  if (devices.length === 0) throw new UpstreamError(404);
+
+  const checkedAt = new Date().toISOString();
+
+  const results = await Promise.all(devices.map((device) => settle(device, token, checkedAt)));
+
+  const errors = results.filter((result) => result instanceof UpstreamError);
+
+  for (const status of TOKEN_WIDE_STATUSES) {
+    const tokenError = errors.find((error) => error.status === status);
+
+    if (tokenError) throw tokenError;
+  }
+
+  const [firstError] = errors;
+
+  if (firstError && errors.length === results.length) throw firstError;
+
+  return results.map((result, i) => (result instanceof UpstreamError ? unreadable(devices[i], result, checkedAt) : result));
 }

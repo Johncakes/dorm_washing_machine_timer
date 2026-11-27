@@ -1,5 +1,6 @@
 /** Text that depends on the connection state. Kept pure so it can be unit-tested. */
 import { koreanTime } from "./format";
+import { TOTAL_MACHINES } from "./machines";
 
 export type LivePhase = "disconnected" | "connected" | "error" | "expired";
 
@@ -7,6 +8,8 @@ export interface ConnectionView {
   active: boolean;
   phase: LivePhase;
   notice: string | null;
+  /** How many machines the server reads from SmartThings. */
+  liveCount: number;
   lastChecked: string | null;
   lastDeviceUpdate: string | null;
   visible: boolean;
@@ -25,13 +28,16 @@ export function badge({ active, phase }: ConnectionView): Badge {
 }
 
 /** Banner text, unless the example view is showing (that one is rendered separately). */
-export function bannerText({ active, phase, notice }: ConnectionView): string {
+export function bannerText({ active, phase, notice, liveCount }: ConnectionView): string {
   if (notice) return notice;
 
-  if (active)
-    return phase === "connected"
-      ? "5번 세탁기를 삼성 서버에서 10초마다 확인하고 있어요. 나머지 기기는 아직 연동 전이에요."
-      : "최신 정보를 받지 못해 남은 시간 표시를 멈췄어요. 다시 연결되면 갱신됩니다.";
+  if (active && phase === "connected") {
+    const base = `연결된 기기 ${liveCount}대를 삼성 서버에서 10초마다 확인하고 있어요.`;
+
+    return liveCount < TOTAL_MACHINES ? `${base} 나머지 기기는 아직 연동 전이에요.` : base;
+  }
+
+  if (active) return "최신 정보를 받지 못해 남은 시간 표시를 멈췄어요. 다시 연결되면 갱신됩니다.";
 
   return "실시간 연결 전이에요. SmartThings 연결에서 조회용 토큰을 입력해 주세요.";
 }

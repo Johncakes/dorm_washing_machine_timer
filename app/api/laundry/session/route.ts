@@ -2,7 +2,7 @@ import { POLL_INTERVAL_MS, type SessionResponse } from "@/lib/laundry/types";
 import { guard } from "@/lib/server/guard";
 import { json } from "@/lib/server/responses";
 import { loadSession } from "@/lib/server/session";
-import { DEVICE_ID } from "@/lib/server/smartthings";
+import { DEVICES } from "@/lib/server/devices";
 
 /** Reports whether this browser has a valid connection. Never contacts Samsung. */
 export async function GET(request: Request) {
@@ -14,7 +14,7 @@ export async function GET(request: Request) {
 
   return json<SessionResponse>({
     connected: !!session,
-    deviceId: session ? DEVICE_ID : null,
+    machineCount: DEVICES.length,
     pollIntervalMs: POLL_INTERVAL_MS,
   });
 }
