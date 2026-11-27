@@ -1,7 +1,9 @@
 import "server-only";
 import { z } from "zod";
 import type { LiveMachineState, MachineKind, MachineStatus } from "@/lib/laundry/types";
-import { DEVICES, type DeviceEntry } from "./devices";
+import { MACHINES_PER_KIND } from "@/lib/laundry/machines";
+import { DEVICE_ID_PATTERN, type DeviceEntry } from "./devices";
+import { cachedHealth } from "./status-cache";
 
 const API_BASE = "https://api.smartthings.com/v1/devices";
 const TIMEOUT_MS = 8_000;
@@ -35,6 +37,7 @@ const JOB_PHASES = [
   "finish",
   "finished",
   "drying",
+  "aIDrying",
   "cooling",
   "wrinklePrevent",
   "weightSensing",
@@ -156,6 +159,7 @@ const COURSE_NAMES = {
   finish: "완료",
   finished: "완료",
   drying: "건조",
+  aIDrying: "AI 건조",
   cooling: "냉각",
   wrinklePrevent: "구김 방지",
   weightSensing: "무게 감지",
@@ -175,11 +179,14 @@ function fallbackCourse(kind: MachineKind, status: MachineStatus): string {
   }
 }
 
-/** Backoff in seconds from Retry-After or SmartThings' x-ratelimit-reset (ms), clamped to 10–300. */
+/**
+ * Backoff in seconds from Retry-After or SmartThings' X-RateLimit-Reset, clamped to 10–300.
+ * SmartThings documents X-RateLimit-Reset as seconds until the window ends.
+ */
 function retrySeconds(response: Response): number {
-  const seconds = Number(response.headers.get("retry-after"));
-  const resetMs = Number(response.headers.get("x-ratelimit-reset"));
-  const wait = seconds > 0 ? seconds : resetMs > 0 ? Math.ceil(resetMs / 1000) : 30;
+  const retryAfter = Number(response.headers.get("retry-after"));
+  const reset = Number(response.headers.get("x-ratelimit-reset"));
+  const wait = retryAfter > 0 ? retryAfter : reset > 0 ? Math.ceil(reset) : 30;
 
   return Math.max(10, Math.min(300, wait));
 }
@@ -233,22 +240,15 @@ export function normalizeStatus(
 
 // --- HTTP -------------------------------------------------------------------
 
-const DEVICE_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/** GETs a device endpoint and parses it with `schema`. Unparseable bodies are a 502. */
-async function samsungGet<S extends z.ZodType>(
-  deviceId: string,
-  path: "/status" | "/health",
-  token: string,
-  schema: S,
-): Promise<z.infer<S>> {
-  // Device IDs come from config; never let a malformed one change the request path.
-  if (!DEVICE_ID_PATTERN.test(deviceId)) throw new UpstreamError(404);
+/** GETs a SmartThings API URL and parses it with `schema`. Unparseable bodies are a 502. */
+async function samsungFetch<S extends z.ZodType>(url: string, token: string, schema: S): Promise<z.infer<S>> {
+  // Only ever send the token to the devices API.
+  if (url !== API_BASE && !url.startsWith(`${API_BASE}/`) && !url.startsWith(`${API_BASE}?`)) throw new UpstreamError(502);
 
   let response: Response;
 
   try {
-    response = await fetch(`${API_BASE}/${deviceId}${path}`, {
+    response = await fetch(url, {
       method: "GET",
       headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
       signal: AbortSignal.timeout(TIMEOUT_MS),
@@ -275,11 +275,95 @@ async function samsungGet<S extends z.ZodType>(
   return parsed.data;
 }
 
+/** GETs one device endpoint. */
+function samsungGet<S extends z.ZodType>(deviceId: string, path: "/status" | "/health", token: string, schema: S): Promise<z.infer<S>> {
+  // Never let a malformed device ID change the request path.
+  if (!DEVICE_ID_PATTERN.test(deviceId)) return Promise.reject(new UpstreamError(404));
+
+  return samsungFetch(`${API_BASE}/${deviceId}${path}`, token, schema);
+}
+
+// --- Discovery --------------------------------------------------------------
+
+/** `GET /devices`. Only the fields used to recognise washers and dryers; bad items are skipped. */
+const DeviceListSchema = z.object({
+  items: z
+    .array(
+      z
+        .object({
+          deviceId: z.string(),
+          components: z.array(z.object({ id: z.string(), capabilities: z.array(z.object({ id: z.string() })).catch([]) })).catch([]),
+        })
+        .nullable()
+        .catch(null),
+    )
+    .catch([]),
+  _links: z
+    .object({ next: z.object({ href: z.string() }).nullish().catch(null) })
+    .nullish()
+    .catch(null),
+});
+
+type DeviceList = z.infer<typeof DeviceListSchema>;
+
+type DeviceListItem = NonNullable<DeviceList["items"][number]>;
+
+const WASHER_CAPABILITIES = new Set(["samsungce.washerOperatingState", "washerOperatingState"]);
+const DRYER_CAPABILITIES = new Set(["samsungce.dryerOperatingState", "dryerOperatingState"]);
+
+/** Washer or dryer by the main component's capabilities, never by the user-editable name. */
+function kindOf(item: DeviceListItem): MachineKind | null {
+  const capabilities = item.components.find((c) => c.id === "main")?.capabilities.map((c) => c.id) ?? [];
+
+  if (capabilities.some((id) => WASHER_CAPABILITIES.has(id))) return "washer";
+
+  if (capabilities.some((id) => DRYER_CAPABILITIES.has(id))) return "dryer";
+
+  return null;
+}
+
+/** Large accounts are paged; a dorm has far fewer devices than this many pages. */
+const MAX_LIST_PAGES = 5;
+
+/**
+ * Lists the token's devices and numbers washers and dryers first come, first served,
+ * in the order Samsung returns them: the first washer is washer 1, and so on.
+ * Machines beyond five of a kind are left out.
+ */
+export async function discoverMachines(token: string): Promise<DeviceEntry[]> {
+  const items: DeviceListItem[] = [];
+  let url: string | null | undefined = API_BASE;
+
+  for (let page = 0; url && page < MAX_LIST_PAGES; page++) {
+    const list: DeviceList = await samsungFetch(url, token, DeviceListSchema);
+
+    for (const item of list.items) if (item) items.push(item);
+
+    url = list._links?.next?.href;
+  }
+
+  const next = { washer: 1, dryer: 1 };
+  const machines: DeviceEntry[] = [];
+
+  for (const item of items) {
+    const kind = kindOf(item);
+
+    if (!kind || !DEVICE_ID_PATTERN.test(item.deviceId) || next[kind] > MACHINES_PER_KIND) continue;
+
+    machines.push({ kind, id: next[kind], deviceId: item.deviceId });
+    next[kind] += 1;
+  }
+
+  return machines;
+}
+
+// --- Reading ----------------------------------------------------------------
+
 /** Reads one machine. Health is optional: if it fails, the device is assumed online. */
 async function readDevice(device: DeviceEntry, token: string, checkedAt: string): Promise<LiveMachineState> {
   const [status, health] = await Promise.all([
     samsungGet(device.deviceId, "/status", token, DeviceStatusSchema),
-    samsungGet(device.deviceId, "/health", token, DeviceHealthSchema).catch(() => null),
+    cachedHealth(device.deviceId, () => samsungGet(device.deviceId, "/health", token, DeviceHealthSchema).catch(() => null)),
   ]);
 
   return normalizeStatus(device, status, health, checkedAt);
@@ -324,14 +408,11 @@ function unreadable(device: DeviceEntry, error: UpstreamError, checkedAt: string
 const TOKEN_WIDE_STATUSES = [401, 402, 429];
 
 /**
- * Reads every configured machine in parallel. A single failing machine comes back as
+ * Reads every given machine in parallel. A single failing machine comes back as
  * "unavailable". Token-wide failures (expired, plan, rate limit), or every machine
  * failing, throw one UpstreamError for the caller to map.
  */
-export async function readMachineStatuses(
-  token: string,
-  devices: readonly DeviceEntry[] = DEVICES,
-): Promise<LiveMachineState[]> {
+export async function readMachineStatuses(token: string, devices: readonly DeviceEntry[]): Promise<LiveMachineState[]> {
   if (devices.length === 0) throw new UpstreamError(404);
 
   const checkedAt = new Date().toISOString();

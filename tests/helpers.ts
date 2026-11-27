@@ -5,6 +5,16 @@ export const TOKEN = "test-token-for-local-checks-only-000";
 export const DEVICE_ID = "0b3ccce9-6d58-fbc3-52ab-5dae2abb1ff4";
 export const ORIGIN = "http://localhost:3000";
 
+/** The machine list a session holds after discovering one washer. */
+export const SESSION_MACHINES = [{ kind: "washer" as const, id: 1, deviceId: DEVICE_ID }];
+
+/** A `GET /devices` item with the given main-component capabilities. */
+export const listItem = (deviceId: string, ...capabilities: string[]) => ({
+  deviceId,
+  label: "device",
+  components: [{ id: "main", capabilities: capabilities.map((id) => ({ id })) }],
+});
+
 /** One SmartThings capability attribute as it appears in raw JSON. */
 export interface RawAttribute {
   value?: string | number | null;
@@ -29,6 +39,7 @@ export interface RawWasherStatus {
         operationTime?: RawAttribute;
         progress?: RawAttribute;
         dryerJobPhase?: RawAttribute;
+        dryerJobState?: RawAttribute;
       };
       dryerOperatingState?: { machineState?: RawAttribute; completionTime?: RawAttribute };
     };
@@ -97,12 +108,15 @@ export function mockSamsung(handler: (url: string, init: RequestInit) => Respons
   return spy;
 }
 
-/** A well-behaved SmartThings API that returns `status` for /status and ONLINE for /health. */
+/** A well-behaved SmartThings API: one washer in /devices, `status` for /status, ONLINE for /health. */
 export function healthySamsung(status: RawWasherStatus = runningWasher) {
   return mockSamsung((url, init) => {
     if (init.method !== "GET" || init.redirect !== "manual") throw new Error("unexpected request options");
 
     if (new Headers(init.headers).get("authorization") !== `Bearer ${TOKEN}`) throw new Error("wrong token");
+
+    if (url === "https://api.smartthings.com/v1/devices")
+      return Response.json({ items: [listItem(DEVICE_ID, "samsungce.washerOperatingState")], _links: {} });
 
     if (!url.startsWith(`https://api.smartthings.com/v1/devices/${DEVICE_ID}/`)) throw new Error(`unexpected url ${url}`);
 

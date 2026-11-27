@@ -36,7 +36,7 @@ export function upstreamErrorResponse(error: UpstreamError, secure: boolean): Re
     case 403:
       return apiError("PERMISSION", "기기를 조회할 권한이 없어요. 같은 삼성 계정과 디바이스 보기 권한을 확인해 주세요.", 403);
     case 404:
-      return apiError("DEVICE_NOT_FOUND", "설정한 기기를 찾지 못했어요. 토큰을 만든 삼성 계정과 기기 ID 설정을 확인해 주세요.", 404);
+      return apiError("DEVICE_NOT_FOUND", "이 삼성 계정에서 세탁기·건조기를 찾지 못했어요. 기기가 등록된 계정으로 토큰을 만들었는지 확인해 주세요.", 404);
     case 402:
       return apiError("PLAN_REQUIRED", "삼성에서 API 이용 조건 또는 사용량 확인을 요청했어요. 자동 조회를 중지했습니다.", 402);
     case 429: {

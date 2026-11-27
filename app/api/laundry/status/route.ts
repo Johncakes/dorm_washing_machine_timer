@@ -5,7 +5,7 @@ import { clearedSessionCookie, loadSession } from "@/lib/server/session";
 import { UpstreamError, readMachineStatuses } from "@/lib/server/smartthings";
 import { cachedStatus } from "@/lib/server/status-cache";
 
-/** Current state of every configured machine. Reads Samsung at most once per cache window per session. */
+/** Current state of every machine found at connect. Reads Samsung at most once per cache window per session. */
 export async function GET(request: Request) {
   const ctx = guard(request);
 
@@ -20,7 +20,7 @@ export async function GET(request: Request) {
   }
 
   try {
-    const machines = await cachedStatus(session.id, () => readMachineStatuses(session.token));
+    const machines = await cachedStatus(session.id, () => readMachineStatuses(session.token, session.machines));
 
     return json<StatusResponse>({ connected: true, machines, pollIntervalMs: POLL_INTERVAL_MS });
   } catch (error) {

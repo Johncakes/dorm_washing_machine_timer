@@ -1,12 +1,12 @@
 # 율곡관 세탁실 연결 테스트
 
-The dashboard has a SmartThings connection dialog and runs on the owner's own machine. Samsung read-only access is tested against washer 5; the other nine machines are not registered yet.
+The dashboard has a SmartThings connection dialog and runs on the owner's own machine. Samsung read-only access has been tested end to end with one real dryer.
 
-## Adding machines
+## Which machines are shown
 
-Machines are listed in `lib/server/devices.ts`, one line per machine: its kind (`washer` or `dryer`), dashboard number (1–5) and SmartThings `deviceId`. Find the device IDs with `GET https://api.smartthings.com/v1/devices` using the same token. Device IDs are not secret, but the token is. One token with the "See all devices" (`r:devices:*`) scope reads every machine registered to the Samsung account that created it. Machines that aren't listed stay "unknown".
+There is no machine configuration. On connect, the server lists the token's devices (`GET /v1/devices`) and keeps those whose main component has a washer or dryer operating-state capability, so names never matter. They are numbered first come, first served in the order Samsung returns them: the first washer becomes washer 1, the first dryer becomes dryer 1, and so on, up to five of each. The numbering is stored in the encrypted session cookie, so it stays fixed for that session. Reconnecting can renumber machines if Samsung returns them in a different order. Matching numbers to the physical machines is not decided yet.
 
-Each poll reads every listed machine in parallel, using up to two Samsung requests per machine (status and health). If one machine fails, only that machine shows as unavailable. An expired token, a plan or usage block, a rate limit, or every machine failing ends the whole poll with one error. Dryer readings use `samsungce.dryerOperatingState` / `dryerOperatingState` and have only been checked against mock responses, not a real dryer.
+The token needs "List all devices" and "See all devices" (`r:devices:*`). Each poll reads every discovered machine's status in parallel. Health is checked at most once a minute per device and reused in between, because SmartThings limits device requests to 12 per minute per device. With one browser polling every 10 seconds that is about 7 requests per device per minute; a second connected browser adds about 6 more. SmartThings documents no daily limit. On a 429 the app waits for the `X-RateLimit-Reset` seconds (10–300). If one machine fails, only that machine shows as unavailable. An expired token, a plan or usage block, a rate limit, or every machine failing ends the whole poll with one error. A dryer reading was checked against a real Samsung dryer on 2026-11-27.
 
 ## Runtime configuration
 

@@ -1,8 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type { MachineKind } from "@/lib/laundry/types";
 import type { DeviceEntry } from "@/lib/server/devices";
-import { DeviceHealthSchema, DeviceStatusSchema, UpstreamError, normalizeStatus, readMachineStatuses } from "@/lib/server/smartthings";
-import { type RawAttribute, type RawWasherStatus, TOKEN, mockSamsung, runningDryer, runningWasher } from "../helpers";
+import {
+  DeviceHealthSchema,
+  DeviceStatusSchema,
+  UpstreamError,
+  discoverMachines,
+  normalizeStatus,
+  readMachineStatuses,
+} from "@/lib/server/smartthings";
+import { type RawAttribute, type RawWasherStatus, TOKEN, listItem, mockSamsung, runningDryer, runningWasher } from "../helpers";
 
 interface Machine {
   kind: MachineKind;
@@ -101,6 +108,32 @@ describe("normalizeStatus for dryers", () => {
     expect(read(runningWasher, null, undefined, DRYER_3)).toMatchObject({ status: "unavailable", remaining: null });
   });
 
+  it("reads a real running dryer's reported values", () => {
+    // Shape recorded from a Samsung dryer on 2026-11-27: job state only, no job phase or operation time.
+    const real: RawWasherStatus = {
+      components: {
+        main: {
+          "samsungce.dryerOperatingState": {
+            operatingState: { value: "running" },
+            dryerJobState: { value: "aIDrying" },
+            remainingTime: { value: 101 },
+            progress: { value: 1 },
+          },
+          dryerOperatingState: { machineState: { value: "run" }, completionTime: { value: "2026-11-27T10:22:57Z" } },
+        },
+      },
+    };
+
+    expect(read(real, { state: "ONLINE" }, undefined, DRYER_3)).toMatchObject({
+      status: "running",
+      remaining: 101,
+      progress: 1,
+      total: null,
+      course: "AI 건조",
+      completionTime: "2026-11-27T10:22:57Z",
+    });
+  });
+
   it("uses the dryer fallback course without a job phase", () => {
     const noPhase: RawWasherStatus = { components: { main: { "samsungce.dryerOperatingState": { operatingState: { value: "running" } } } } };
 
@@ -174,5 +207,55 @@ describe("readMachineStatuses", () => {
     });
 
     expect(fetch).not.toHaveBeenCalled();
+  });
+});
+
+const LIST_URL = "https://api.smartthings.com/v1/devices";
+const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+
+describe("discoverMachines", () => {
+  it("numbers washers and dryers first come, first served, by capability", async () => {
+    mockSamsung(() =>
+      Response.json({
+        items: [
+          listItem(uuid(1), "samsungce.dryerOperatingState"),
+          listItem(uuid(2), "switch"),
+          listItem(uuid(3), "washerOperatingState"),
+          listItem(uuid(4), "dryerOperatingState"),
+          listItem(uuid(5), "samsungce.washerOperatingState"),
+          null,
+        ],
+      }),
+    );
+
+    expect(await discoverMachines(TOKEN)).toEqual([
+      { kind: "dryer", id: 1, deviceId: uuid(1) },
+      { kind: "washer", id: 1, deviceId: uuid(3) },
+      { kind: "dryer", id: 2, deviceId: uuid(4) },
+      { kind: "washer", id: 2, deviceId: uuid(5) },
+    ]);
+  });
+
+  it("keeps at most five of a kind and skips malformed device IDs", async () => {
+    const washers = Array.from({ length: 7 }, (_, i) => listItem(uuid(i + 1), "washerOperatingState"));
+
+    mockSamsung(() => Response.json({ items: [listItem("not-a-uuid", "washerOperatingState"), ...washers] }));
+
+    const machines = await discoverMachines(TOKEN);
+
+    expect(machines.map((m) => m.id)).toEqual([1, 2, 3, 4, 5]);
+    expect(machines[0]?.deviceId).toBe(uuid(1));
+  });
+
+  it("follows pages on the devices API only", async () => {
+    const fetch = mockSamsung((url) =>
+      url === LIST_URL
+        ? Response.json({ items: [listItem(uuid(1), "washerOperatingState")], _links: { next: { href: `${LIST_URL}?page=1` } } })
+        : Response.json({ items: [listItem(uuid(2), "dryerOperatingState")], _links: { next: { href: "https://evil.example/steal" } } }),
+    );
+
+    await expect(discoverMachines(TOKEN)).rejects.toMatchObject({ status: 502 });
+
+    for (const [url] of fetch.mock.calls) expect(String(url)).toMatch(/^https:\/\/api\.smartthings\.com\/v1\/devices/);
   });
 });

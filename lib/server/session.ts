@@ -1,11 +1,14 @@
 import "server-only";
 import { z } from "zod";
+import { DeviceEntrySchema, MAX_MACHINES } from "./devices";
 
 /** Session stored, encrypted, in the browser cookie. */
 const SessionSchema = z.object({
   id: z.string(),
   userId: z.string(),
   token: z.string(),
+  /** Machines found when this session connected, with their dashboard numbers. */
+  machines: z.array(DeviceEntrySchema).min(1).max(MAX_MACHINES),
   expiresAt: z.number(),
 });
 
@@ -19,8 +22,8 @@ const SECURE_COOKIE = "__Host-laundry-session";
 const PLAIN_COOKIE = "laundry-session";
 
 // Binds ciphertexts to this purpose so they can't be replayed as another kind of value.
-// v2 dropped the single-device binding, so v1 cookies no longer open.
-const AAD = new TextEncoder().encode("laundry-session/v2");
+// v3 stores the discovered machines, so older cookies no longer open.
+const AAD = new TextEncoder().encode("laundry-session/v3");
 const MAX_COOKIE_LENGTH = 3800;
 
 /** A session key is 32 bytes as 64 lowercase hex characters. */

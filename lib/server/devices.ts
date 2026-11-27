@@ -1,20 +1,20 @@
 import "server-only";
-import type { MachineKind } from "@/lib/laundry/types";
+import { z } from "zod";
+import { MACHINES_PER_KIND } from "@/lib/laundry/machines";
+import { MachineKindSchema } from "@/lib/laundry/schemas";
 
-export interface DeviceEntry {
-  kind: MachineKind;
+/** SmartThings device IDs are UUIDs. Anything else never reaches a request path. */
+export const DEVICE_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** One discovered machine and the dashboard number it was given. Stored in the session. */
+export const DeviceEntrySchema = z.object({
+  kind: MachineKindSchema,
   /** Machine number shown on the dashboard (1–5). */
-  id: number;
-  /** SmartThings device ID, from `GET https://api.smartthings.com/v1/devices`. */
-  deviceId: string;
-}
+  id: z.number().int().min(1).max(MACHINES_PER_KIND),
+  deviceId: z.string().regex(DEVICE_ID_PATTERN),
+});
 
-/**
- * Machines connected to SmartThings. Add one line per machine once it is registered
- * to the same Samsung account as the token. Machines left out show as "unknown".
- */
-export const DEVICES: readonly DeviceEntry[] = [
-  { kind: "washer", id: 5, deviceId: "0b3ccce9-6d58-fbc3-52ab-5dae2abb1ff4" },
-  // { kind: "washer", id: 1, deviceId: "..." },
-  // { kind: "dryer", id: 1, deviceId: "..." },
-];
+export type DeviceEntry = z.infer<typeof DeviceEntrySchema>;
+
+/** At most this many machines are kept per session. */
+export const MAX_MACHINES = MACHINES_PER_KIND * 2;

@@ -1,5 +1,6 @@
 import "server-only";
 import type { LiveMachineState } from "@/lib/laundry/types";
+import type { DeviceHealth } from "./smartthings";
 
 /** How long one SmartThings read is reused for a session. */
 export const CACHE_TTL_MS = 8_000;
@@ -11,6 +12,7 @@ type Entry = { state: LiveMachineState[]; until: number } | { pending: Promise<L
 // shared between routes. Keep the cache on globalThis so connect/status/disconnect see one map.
 declare global {
   var __laundryStatusCache: Map<string, Entry> | undefined;
+  var __laundryHealthCache: Map<string, HealthEntry> | undefined;
 }
 
 const cache = (globalThis.__laundryStatusCache ??= new Map());
@@ -56,7 +58,36 @@ export async function cachedStatus(sessionId: string, read: () => Promise<LiveMa
   }
 }
 
-/** Test helper. */
+// --- Device health ----------------------------------------------------------
+// SmartThings limits device requests per device per minute, so health is checked
+// at most once a minute per device instead of on every poll. It is keyed by device
+// only: health is not sensitive, and a token that can't read the device still
+// fails its own status request.
+
+/** How long one health reading is reused for a device. */
+export const HEALTH_TTL_MS = 60_000;
+
+type HealthEntry = { health: Promise<DeviceHealth | null>; until: number };
+
+const healthCache = (globalThis.__laundryHealthCache ??= new Map());
+
+/** Returns the device's health from the last minute, or calls `read`. A failed read (null) is also reused. */
+export function cachedHealth(deviceId: string, read: () => Promise<DeviceHealth | null>): Promise<DeviceHealth | null> {
+  const now = Date.now();
+  const entry = healthCache.get(deviceId);
+
+  if (entry && entry.until >= now) return entry.health;
+
+  if (healthCache.size > MAX_ENTRIES) healthCache.clear();
+
+  const health = read();
+  healthCache.set(deviceId, { health, until: now + HEALTH_TTL_MS });
+
+  return health;
+}
+
+/** Test helper. Clears both the status and health caches. */
 export function clearStatusCache() {
   cache.clear();
+  healthCache.clear();
 }

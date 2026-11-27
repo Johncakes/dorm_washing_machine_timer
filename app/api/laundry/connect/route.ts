@@ -3,7 +3,7 @@ import { POLL_INTERVAL_MS, type StatusResponse } from "@/lib/laundry/types";
 import { guard } from "@/lib/server/guard";
 import { apiError, json, upstreamErrorResponse } from "@/lib/server/responses";
 import { SESSION_MAX_AGE_SECONDS, sealSession, sessionCookie } from "@/lib/server/session";
-import { UpstreamError, readMachineStatuses } from "@/lib/server/smartthings";
+import { UpstreamError, discoverMachines, readMachineStatuses } from "@/lib/server/smartthings";
 import { rememberStatus } from "@/lib/server/status-cache";
 
 const MAX_BODY_LENGTH = 4096;
@@ -27,7 +27,10 @@ async function readToken(request: Request): Promise<string | null> {
   }
 }
 
-/** Verifies a SmartThings PAT against the configured machines and stores it in an encrypted cookie. */
+/**
+ * Finds the token's washers and dryers, checks they can be read, and stores the
+ * token with the machine numbering in an encrypted cookie.
+ */
 export async function POST(request: Request) {
   const ctx = guard(request, { mutation: true });
 
@@ -38,12 +41,17 @@ export async function POST(request: Request) {
   if (!token) return apiError("BAD_TOKEN", "발급받은 토큰 문자열을 확인해 주세요.", 400);
 
   try {
-    const machines = await readMachineStatuses(token);
+    const devices = await discoverMachines(token);
+
+    if (devices.length === 0) throw new UpstreamError(404);
+
+    const machines = await readMachineStatuses(token, devices);
 
     const session = {
       id: crypto.randomUUID(),
       userId: ctx.userId,
       token,
+      machines: devices,
       expiresAt: Date.now() + SESSION_MAX_AGE_SECONDS * 1000,
     };
 

@@ -6,11 +6,11 @@ import { GET as status } from "@/app/api/laundry/status/route";
 import { LOCAL_USER } from "@/lib/server/guard";
 import { sealSession } from "@/lib/server/session";
 import { clearStatusCache } from "@/lib/server/status-cache";
-import { SESSION_KEY, TOKEN, apiRequest, cookiePair, healthySamsung, mockSamsung, noSamsung, runningWasher } from "../helpers";
+import { SESSION_KEY, SESSION_MACHINES, TOKEN, apiRequest, cookiePair, healthySamsung, mockSamsung, noSamsung, runningWasher } from "../helpers";
 
 const sealedCookie = async () =>
   `laundry-session=${await sealSession(
-    { id: crypto.randomUUID(), userId: LOCAL_USER, token: TOKEN, expiresAt: Date.now() + 60_000 },
+    { id: crypto.randomUUID(), userId: LOCAL_USER, token: TOKEN, machines: SESSION_MACHINES, expiresAt: Date.now() + 3_600_000 },
     SESSION_KEY,
   )}`;
 
@@ -88,6 +88,29 @@ describe("connect → status → disconnect", () => {
     expect(fetch).toHaveBeenCalledTimes(2); // one /status + one /health
   });
 
+  it("checks device health at most once a minute while status keeps refreshing", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+
+    try {
+      const cookie = await sealedCookie();
+      const fetch = mockSamsung((url) => Response.json(url.endsWith("/health") ? { state: "ONLINE" } : runningWasher));
+      const healthCalls = () => fetch.mock.calls.filter(([url]) => String(url).endsWith("/health")).length;
+
+      await status(apiRequest("status", { cookie }));
+      vi.advanceTimersByTime(10_000);
+      await status(apiRequest("status", { cookie }));
+
+      expect(fetch).toHaveBeenCalledTimes(3); // two /status, one /health
+      expect(healthCalls()).toBe(1);
+
+      vi.advanceTimersByTime(60_000);
+      await status(apiRequest("status", { cookie }));
+      expect(healthCalls()).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("requires a session for status", async () => {
     noSamsung();
     const response = await status(apiRequest("status"));
@@ -117,10 +140,13 @@ describe("upstream failures", () => {
     expect(limited.headers.get("retry-after")).toBe("40");
   });
 
-  it("uses x-ratelimit-reset and clamps the backoff", async () => {
-    mockSamsung(() => new Response("", { status: 429, headers: { "x-ratelimit-reset": "2500" } }));
-    const response = await status(apiRequest("status", { cookie: await sealedCookie() }));
-    expect((await response.json()).retryAfter).toBe(10);
+  it("reads x-ratelimit-reset as seconds and clamps the backoff", async () => {
+    mockSamsung(() => new Response("", { status: 429, headers: { "x-ratelimit-reset": "45" } }));
+    expect((await (await status(apiRequest("status", { cookie: await sealedCookie() }))).json()).retryAfter).toBe(45);
+
+    clearStatusCache();
+    mockSamsung(() => new Response("", { status: 429, headers: { "x-ratelimit-reset": "3" } }));
+    expect((await (await status(apiRequest("status", { cookie: await sealedCookie() }))).json()).retryAfter).toBe(10);
   });
 
   it("rejects redirects without following them or saving a session", async () => {

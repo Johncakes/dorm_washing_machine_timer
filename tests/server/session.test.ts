@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { openSession, sealSession, sessionCookie, clearedSessionCookie, readSessionCookie } from "@/lib/server/session";
-import { SESSION_KEY, TOKEN } from "../helpers";
+import { SESSION_KEY, SESSION_MACHINES, TOKEN } from "../helpers";
 
-const session = () => ({ id: crypto.randomUUID(), userId: "owner", token: TOKEN, expiresAt: Date.now() + 60_000 });
+const session = () => ({ id: crypto.randomUUID(), userId: "owner", token: TOKEN, machines: SESSION_MACHINES, expiresAt: Date.now() + 60_000 });
 
 describe("session encryption", () => {
   it("round-trips and never contains the token in plain text", async () => {
