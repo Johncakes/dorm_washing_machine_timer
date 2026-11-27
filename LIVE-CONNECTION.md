@@ -12,6 +12,16 @@ The token needs "List all devices" and "See all devices" (`r:devices:*`). Each p
 
 `LAUNDRY_SESSION_KEY` is a 32-byte encryption key represented as 64 lowercase hex characters. Generate it with `npm run gen-key > .env.local`; the file is git-ignored. Without it, the server uses a temporary key and sessions end on restart. Never put a Samsung PAT in source, runtime configuration files, browser storage, logs, or a chat message. The owner enters the PAT in the connection dialog instead.
 
+## Reaching it over Tailscale
+
+To open the dashboard from your own devices, put it behind `tailscale serve`, which gives tailnet-only HTTPS. Don't bind the dev server to a public interface, and don't use Funnel.
+
+1. Add the machine's MagicDNS name to `.env.local`: `LAUNDRY_ALLOWED_HOSTS=<name>.<tailnet>.ts.net`, then restart `npm run dev`.
+2. On the machine running Tailscale (Windows, when the app runs in WSL): `tailscale serve --bg http://127.0.0.1:3000`.
+3. Open `https://<name>.<tailnet>.ts.net/` from a tailnet device. Turn it off with `tailscale serve --https=443 off`.
+
+The guard accepts only localhost and the listed hosts. Behind the proxy it takes the scheme from `X-Forwarded-Proto`, so the same-origin check and the `__Host-`/Secure cookie both apply over HTTPS. Anyone on the tailnet can open the page, but they still need their own token, and each browser has its own session.
+
 ## Session and request behavior
 
 - The API answers only requests whose Host is `localhost`, `127.0.0.1` or `[::1]`, and uses a single fixed local identity. POST endpoints require the same Origin and JSON content type.

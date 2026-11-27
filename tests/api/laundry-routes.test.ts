@@ -34,6 +34,31 @@ describe("request guard", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
+  it("accepts hosts listed in LAUNDRY_ALLOWED_HOSTS behind an HTTPS proxy", async () => {
+    healthySamsung();
+    const host = "my-pc.example.ts.net";
+
+    const proxied = (origin: string) =>
+      new Request("http://localhost:3000/api/laundry/connect", {
+        method: "POST",
+        headers: { host, origin, "x-forwarded-proto": "https", "content-type": "application/json" },
+        body: JSON.stringify({ token: TOKEN }),
+      });
+
+    expect((await session(apiRequest("session", { base: `http://${host}` }))).status).toBe(403);
+
+    vi.stubEnv("LAUNDRY_ALLOWED_HOSTS", ` ${host.toUpperCase()} , other.example `);
+    expect((await session(apiRequest("session", { base: `http://${host}` }))).status).toBe(200);
+
+    const ok = await connect(proxied(`https://${host}`));
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get("set-cookie")).toMatch(/^__Host-laundry-session=.+; Secure;/);
+
+    // The proxy's scheme still has to match the browser's Origin.
+    expect((await connect(proxied(`http://${host}`))).status).toBe(403);
+    expect((await connect(proxied("https://evil.test"))).status).toBe(403);
+  });
+
   it("reports SERVER_SETUP for an invalid session key", async () => {
     vi.stubEnv("LAUNDRY_SESSION_KEY", "not-a-key");
     const response = await session(apiRequest("session"));
