@@ -6,6 +6,7 @@ import {
   DeviceStatusSchema,
   UpstreamError,
   discoverMachines,
+  labelNumber,
   normalizeStatus,
   readMachineStatuses,
 } from "@/lib/server/smartthings";
@@ -214,7 +215,77 @@ const LIST_URL = "https://api.smartthings.com/v1/devices";
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
 describe("discoverMachines", () => {
-  it("numbers washers and dryers first come, first served, by capability", async () => {
+  const labeled = (deviceId: string, label: string | null, capability: string) => ({ ...listItem(deviceId, capability), label });
+
+  it("numbers machines by the number in their label", async () => {
+    // The real account's order and labels on 2026-11-28.
+    mockSamsung(() =>
+      Response.json({
+        items: [
+          labeled(uuid(1), "Dryer 3", "dryerOperatingState"),
+          labeled(uuid(2), "Dryer 5", "dryerOperatingState"),
+          labeled(uuid(3), "Dryer 4", "dryerOperatingState"),
+          labeled(uuid(4), "Dryer 1", "dryerOperatingState"),
+          labeled(uuid(5), "Dryer 2", "dryerOperatingState"),
+          labeled(uuid(6), "Washer 1", "washerOperatingState"),
+          labeled(uuid(7), "Washer 2", "washerOperatingState"),
+          labeled(uuid(8), "Washer 5", "washerOperatingState"),
+          labeled(uuid(9), "Washer", "washerOperatingState"),
+          labeled(uuid(10), "Washer 4", "washerOperatingState"),
+        ],
+      }),
+    );
+
+    const machines = await discoverMachines(TOKEN);
+    const byName = Object.fromEntries(machines.map((m) => [`${m.kind} ${m.id}`, m.deviceId]));
+
+    expect(byName).toEqual({
+      "washer 1": uuid(6),
+      "washer 2": uuid(7),
+      "washer 3": uuid(9), // unnumbered "Washer" takes the free slot
+      "washer 4": uuid(10),
+      "washer 5": uuid(8),
+      "dryer 1": uuid(4),
+      "dryer 2": uuid(5),
+      "dryer 3": uuid(1),
+      "dryer 4": uuid(3),
+      "dryer 5": uuid(2),
+    });
+
+    expect(machines.map((m) => `${m.kind} ${m.id}`).slice(0, 2)).toEqual(["washer 1", "washer 2"]);
+  });
+
+  it("gives duplicate or out-of-range numbers the lowest free slot", async () => {
+    mockSamsung(() =>
+      Response.json({
+        items: [
+          labeled(uuid(1), "Washer 7", "washerOperatingState"),
+          labeled(uuid(2), "Washer 2", "washerOperatingState"),
+          labeled(uuid(3), "Washer 2", "washerOperatingState"),
+          labeled(uuid(4), null, "washerOperatingState"),
+        ],
+      }),
+    );
+
+    expect((await discoverMachines(TOKEN)).map((m) => [m.id, m.deviceId])).toEqual([
+      [1, uuid(1)],
+      [2, uuid(2)],
+      [3, uuid(3)],
+      [4, uuid(4)],
+    ]);
+  });
+
+  it("reads the machine number from a label", () => {
+    expect(labelNumber("Dryer 3")).toBe(3);
+    expect(labelNumber("세탁기 2번")).toBe(2);
+    expect(labelNumber("Floor 2 washer 4")).toBe(4);
+    expect(labelNumber("Washer")).toBeNull();
+    expect(labelNumber("Washer 0")).toBeNull();
+    expect(labelNumber("Washer 12")).toBeNull();
+    expect(labelNumber(null)).toBeNull();
+  });
+
+  it("falls back to first come, first served without label numbers", async () => {
     mockSamsung(() =>
       Response.json({
         items: [
@@ -229,10 +300,10 @@ describe("discoverMachines", () => {
     );
 
     expect(await discoverMachines(TOKEN)).toEqual([
-      { kind: "dryer", id: 1, deviceId: uuid(1) },
       { kind: "washer", id: 1, deviceId: uuid(3) },
-      { kind: "dryer", id: 2, deviceId: uuid(4) },
       { kind: "washer", id: 2, deviceId: uuid(5) },
+      { kind: "dryer", id: 1, deviceId: uuid(1) },
+      { kind: "dryer", id: 2, deviceId: uuid(4) },
     ]);
   });
 

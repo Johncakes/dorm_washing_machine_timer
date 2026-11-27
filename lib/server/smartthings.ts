@@ -285,13 +285,15 @@ function samsungGet<S extends z.ZodType>(deviceId: string, path: "/status" | "/h
 
 // --- Discovery --------------------------------------------------------------
 
-/** `GET /devices`. Only the fields used to recognise washers and dryers; bad items are skipped. */
+/** `GET /devices`. Only the fields used to recognise and number machines; bad items are skipped. */
 const DeviceListSchema = z.object({
   items: z
     .array(
       z
         .object({
           deviceId: z.string(),
+          /** The name the owner gave the device in the SmartThings app, e.g. "Dryer 3". */
+          label: z.string().nullish().catch(null),
           components: z.array(z.object({ id: z.string(), capabilities: z.array(z.object({ id: z.string() })).catch([]) })).catch([]),
         })
         .nullable()
@@ -325,10 +327,18 @@ function kindOf(item: DeviceListItem): MachineKind | null {
 /** Large accounts are paged; a dorm has far fewer devices than this many pages. */
 const MAX_LIST_PAGES = 5;
 
+/** The machine number in a label: its last whole number, if it is 1–5. "Dryer 3" → 3, "세탁기 2번" → 2. */
+export function labelNumber(label: string | null | undefined): number | null {
+  const n = Number((label ?? "").match(/\d+/g)?.at(-1));
+
+  return Number.isInteger(n) && n >= 1 && n <= MACHINES_PER_KIND ? n : null;
+}
+
 /**
- * Lists the token's devices and numbers washers and dryers first come, first served,
- * in the order Samsung returns them: the first washer is washer 1, and so on.
- * Machines beyond five of a kind are left out.
+ * Lists the token's devices and numbers washers and dryers by the number in their
+ * SmartThings label, so "Dryer 3" is dryer 3. A machine whose label has no number
+ * from 1 to 5, or whose number is already taken, gets the lowest free number of its
+ * kind, in the order Samsung returns them. Machines beyond five of a kind are left out.
  */
 export async function discoverMachines(token: string): Promise<DeviceEntry[]> {
   const items: DeviceListItem[] = [];
@@ -342,19 +352,37 @@ export async function discoverMachines(token: string): Promise<DeviceEntry[]> {
     url = list._links?.next?.href;
   }
 
-  const next = { washer: 1, dryer: 1 };
   const machines: DeviceEntry[] = [];
+  const unnumbered: { kind: MachineKind; deviceId: string }[] = [];
+  const taken = { washer: new Set<number>(), dryer: new Set<number>() };
 
   for (const item of items) {
     const kind = kindOf(item);
 
-    if (!kind || !DEVICE_ID_PATTERN.test(item.deviceId) || next[kind] > MACHINES_PER_KIND) continue;
+    if (!kind || !DEVICE_ID_PATTERN.test(item.deviceId)) continue;
 
-    machines.push({ kind, id: next[kind], deviceId: item.deviceId });
-    next[kind] += 1;
+    const id = labelNumber(item.label);
+
+    if (id !== null && !taken[kind].has(id)) {
+      taken[kind].add(id);
+      machines.push({ kind, id, deviceId: item.deviceId });
+    } else {
+      unnumbered.push({ kind, deviceId: item.deviceId });
+    }
   }
 
-  return machines;
+  for (const { kind, deviceId } of unnumbered) {
+    const id = Array.from({ length: MACHINES_PER_KIND }, (_, i) => i + 1).find((n) => !taken[kind].has(n));
+
+    if (id === undefined) continue;
+
+    taken[kind].add(id);
+    machines.push({ kind, id, deviceId });
+  }
+
+  const KIND_ORDER = { washer: 0, dryer: 1 };
+
+  return machines.sort((a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || a.id - b.id);
 }
 
 // --- Reading ----------------------------------------------------------------
