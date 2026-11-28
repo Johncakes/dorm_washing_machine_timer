@@ -1,7 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { areaSummary, extensionLabel, statusWord, tokenWarning } from "@/lib/laundry/format";
-import { unconnectedMachines } from "@/lib/laundry/machines";
-import type { Machine } from "@/lib/laundry/types";
+import { extensionLabel, statusWord, tokenWarning } from "@/lib/laundry/format";
 
 const CHECKED = "2026-11-28T05:00:00Z"; // 14:00 in Korea
 
@@ -14,19 +12,6 @@ describe("statusWord", () => {
     expect(statusWord({ id: 1, status: "paused", remaining: 20 })).toBe("일시정지");
     expect(statusWord({ id: 1, status: "offline" })).toBe("확인 필요");
     expect(statusWord({ id: 1, status: "unknown" })).toBeNull();
-  });
-});
-
-describe("areaSummary", () => {
-  const area = (washers: Machine["status"][], dryers: Machine["status"][]) => ({
-    washer: washers.map((status, i): Machine => ({ id: i + 1, status })),
-    dryer: dryers.map((status, i): Machine => ({ id: i + 1, status })),
-  });
-
-  it("counts free machines, or says none are free or none are connected", () => {
-    expect(areaSummary(area(["ready", "running", "ready"], ["ready", "offline"]))).toBe("세탁기 2 · 건조기 1 사용 가능");
-    expect(areaSummary(area(["running"], ["paused"]))).toBe("모두 사용 중이에요");
-    expect(areaSummary(unconnectedMachines())).toBe("연결 안 됨");
   });
 });
 

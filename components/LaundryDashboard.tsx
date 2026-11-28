@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useLiveBoard } from "@/hooks/useLiveBoard";
 import { useNow } from "@/hooks/useNow";
-import { KIND_LABELS, areaSummary, tokenWarning } from "@/lib/laundry/format";
+import { KIND_LABELS, tokenWarning } from "@/lib/laundry/format";
 import { AREAS, LIVE_AREA, ROW_KINDS, unconnectedMachines, withLiveMachines } from "@/lib/laundry/machines";
 import { MachineCard } from "./MachineCard";
 
@@ -48,7 +48,6 @@ export function LaundryDashboard() {
                   {area.name}
                   <small>({area.group})</small>
                 </h2>
-                <p className="area-summary">{areaSummary(machines)}</p>
               </div>
               {ROW_KINDS.map((kind) => (
                 <div key={kind} className="row">

@@ -68,21 +68,6 @@ export function statusWord(m: Machine): string | null {
   return STATUS_LABELS[m.status];
 }
 
-/** One-line answer for an area: how many machines of each kind are free right now. */
-export function areaSummary(machines: Record<MachineKind, Machine[]>): string {
-  const all = [...machines.washer, ...machines.dryer];
-
-  if (all.every((m) => m.status === "unknown")) return STATUS_LABELS.unknown;
-
-  const free = (kind: MachineKind) => machines[kind].filter((m) => m.status === "ready").length;
-  const washers = free("washer");
-  const dryers = free("dryer");
-
-  if (washers + dryers === 0) return "모두 사용 중이에요";
-
-  return `세탁기 ${washers} · 건조기 ${dryers} 사용 가능`;
-}
-
 /** Full description for screen readers and the hover tooltip. */
 export function machineLabel(m: Machine, kind: MachineKind): string {
   const parts = [`${KIND_LABELS[kind]} ${m.id}번`, STATUS_LABELS[m.status]];

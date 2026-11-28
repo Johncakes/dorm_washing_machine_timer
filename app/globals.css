@@ -308,13 +308,6 @@ svg {
   color: var(--muted);
 }
 
-.area-summary {
-  font-size: clamp(13px, 1.7vmin, 16px);
-  font-weight: 600;
-  color: var(--sub);
-  white-space: nowrap;
-}
-
 .row {
   display: flex;
   align-items: center;
