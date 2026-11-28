@@ -5,7 +5,7 @@ import { useState } from "react";
 import { useLiveBoard } from "@/hooks/useLiveBoard";
 import { useNow } from "@/hooks/useNow";
 import { KIND_LABELS, tokenWarning } from "@/lib/laundry/format";
-import { AREAS, LIVE_AREA, ROW_KINDS, unconnectedMachines, withLiveMachines } from "@/lib/laundry/machines";
+import { type AreaName, AREAS, LIVE_AREA, ROW_KINDS, unconnectedMachines, withLiveMachines } from "@/lib/laundry/machines";
 import { Brand } from "./Brand";
 import { MachineCard } from "./MachineCard";
 import { MachineDetail } from "./MachineDetail";
@@ -20,9 +20,10 @@ export function LaundryDashboard() {
   const liveMachines = withLiveMachines(board.machines);
   const empty = unconnectedMachines();
   const warning = board.loading ? null : tokenWarning(board.tokenExpiresBy, now);
-  const [selected, setSelected] = useState<{ kind: MachineKind; id: number } | null>(null);
+  const [selected, setSelected] = useState<{ area: AreaName; kind: MachineKind; id: number } | null>(null);
   // The open pop-up follows the live reading, so its minutes keep counting down.
-  const detail = selected ? (liveMachines[selected.kind][selected.id - 1] ?? null) : null;
+  const detailArea = selected ? (selected.area === LIVE_AREA ? liveMachines : empty) : null;
+  const detail = selected && detailArea ? (detailArea[selected.kind][selected.id - 1] ?? null) : null;
 
   return (
     <main className="board">
@@ -65,7 +66,12 @@ export function LaundryDashboard() {
                   <span className="row-label">{KIND_LABELS[kind]}</span>
                   <ol className="cards">
                     {machines[kind].map((machine) => (
-                      <MachineCard key={machine.id} machine={machine} kind={kind} onOpen={() => setSelected({ kind, id: machine.id })} />
+                      <MachineCard
+                        key={machine.id}
+                        machine={machine}
+                        kind={kind}
+                        onOpen={() => setSelected({ area: area.name, kind, id: machine.id })}
+                      />
                     ))}
                   </ol>
                 </div>
@@ -75,7 +81,12 @@ export function LaundryDashboard() {
         })}
       </div>
 
-      <MachineDetail machine={detail} kind={selected?.kind ?? "washer"} onClose={() => setSelected(null)} />
+      <MachineDetail
+        machine={detail}
+        area={selected?.area ?? LIVE_AREA}
+        kind={selected?.kind ?? "washer"}
+        onClose={() => setSelected(null)}
+      />
     </main>
   );
 }

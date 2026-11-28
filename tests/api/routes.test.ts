@@ -231,12 +231,61 @@ describe("device health", () => {
 describe("machine history", () => {
   it("returns one machine's recent uses to anyone and rejects unknown machines", async () => {
     const fetch = noSamsung();
-    const ok = await history(apiRequest("laundry/history?kind=washer&id=3"));
+    const ok = await history(apiRequest("laundry/history?area=다산&kind=washer&id=3"));
 
     expect(ok.status).toBe(200);
     expect(await ok.json()).toEqual({ cycles: [] });
-    expect((await history(apiRequest("laundry/history?kind=toaster&id=3"))).status).toBe(404);
-    expect((await history(apiRequest("laundry/history?kind=washer&id=9"))).status).toBe(404);
+    expect((await history(apiRequest("laundry/history?area=다산&kind=toaster&id=3"))).status).toBe(404);
+    expect((await history(apiRequest("laundry/history?area=다산&kind=washer&id=9"))).status).toBe(404);
+    expect((await history(apiRequest("laundry/history?kind=washer&id=3"))).status).toBe(404);
     expect(fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe("disconnected machines", () => {
+  it("shows a machine the log read before, but the token no longer lists, as disconnected with its history", async () => {
+    vi.useFakeTimers();
+
+    try {
+      const db = openDatabase(":memory:");
+      const OLD_DEVICE = "11111111-2222-4333-8444-555555555555";
+      db.prepare("INSERT INTO machines (device_id, kind, number, first_seen, last_seen) VALUES (?, 'washer', 3, ?, ?)").run(
+        OLD_DEVICE,
+        "2026-11-27T01:00:00Z",
+        "2026-11-27T09:00:00Z",
+      );
+
+      // A use of washer 3, recorded while it was still connected.
+      const change = db.prepare(
+        "INSERT INTO attribute_changes (device_id, component, capability, attribute, value, samsung_at, observed_at) VALUES (?, 'main', 'samsungce.washerOperatingState', 'operatingState', ?, ?, ?)",
+      );
+
+      change.run(OLD_DEVICE, '"ready"', null, "2026-11-27T07:00:00Z");
+      change.run(OLD_DEVICE, '"running"', null, "2026-11-27T07:10:00Z");
+      change.run(OLD_DEVICE, '"ready"', null, "2026-11-27T08:20:00Z");
+
+      resetPoller();
+      vi.setSystemTime(new Date("2026-11-28T10:00:00Z"));
+      healthySamsung();
+      await startPoller(":memory:");
+      usePollerDatabase(db);
+      await adoptToken(TOKEN, SESSION_MACHINES, []);
+      await pollOnce();
+
+      const body = await (await live(apiRequest("laundry/live"))).json();
+
+      expect(body.machines).toContainEqual(expect.objectContaining({ kind: "washer", id: 1, status: "running" }));
+      expect(body.machines).toContainEqual(
+        expect.objectContaining({ kind: "washer", id: 3, status: "disconnected", updatedAt: "2026-11-27T09:00:00Z" }),
+      );
+
+      const old = await (await history(apiRequest("laundry/history?area=다산&kind=washer&id=3"))).json();
+      expect(old.cycles).toMatchObject([{ kind: "washer", id: 3, startedAt: "2026-11-27T07:10:00Z", outcome: "stopped" }]);
+
+      // The other area's washer 3 is a different machine with no history.
+      expect(await (await history(apiRequest("laundry/history?area=율곡&kind=washer&id=3"))).json()).toEqual({ cycles: [] });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

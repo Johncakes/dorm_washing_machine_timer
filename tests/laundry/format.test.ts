@@ -12,6 +12,7 @@ describe("statusWord", () => {
     expect(statusWord({ id: 1, status: "running", remaining: null })).toBe("사용 중");
     expect(statusWord({ id: 1, status: "paused", remaining: 20 })).toBe("일시정지");
     expect(statusWord({ id: 1, status: "offline" })).toBe("확인 필요");
+    expect(statusWord({ id: 1, status: "disconnected" })).toBe("연결 끊김");
     expect(statusWord({ id: 1, status: "unknown" })).toBeNull();
   });
 });
@@ -45,6 +46,7 @@ describe("statusTone", () => {
     expect(statusTone({ id: 1, status: "offline" })).toBe("problem");
     expect(statusTone({ id: 1, status: "unavailable" })).toBe("problem");
     expect(statusTone({ id: 1, status: "error" })).toBe("problem");
+    expect(statusTone({ id: 1, status: "disconnected" })).toBe("problem");
     expect(statusTone({ id: 1, status: "unknown" })).toBeNull();
   });
 });

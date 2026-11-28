@@ -1078,6 +1078,10 @@ dialog#machine-detail {
   color: var(--muted);
 }
 
+.detail-warning {
+  color: var(--red);
+}
+
 .detail-section .detail-note {
   margin-top: 0;
 }

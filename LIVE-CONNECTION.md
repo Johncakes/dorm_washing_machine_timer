@@ -41,6 +41,10 @@ The first poll after a machine is added logs its starting values (about 30 rows 
 
 A dryer was seen on 2026-11-28 finishing a cycle (job state `finished`, progress 100) while its operating state stayed `running` for hours; the SmartThings app said the cycle was complete. A machine in that state, with no cycle field changed for 10 minutes and no power draw, is shown as done (`ready`, 완료).
 
+## Disconnected machines
+
+A machine the usage log has read before but the current token no longer lists (for example, because someone registered it to their own SmartThings account) is shown as **연결 끊김** with a red bubble, unless another machine now has its number. Every dashboard card opens a detail pop-up, unconnected and disconnected ones included, so a machine's earlier uses stay viewable from `GET /api/laundry/history?area=&kind=&id=`. That endpoint only returns history for the area a machine belongs to (`areaOf`).
+
 ## Admin page and log view
 
 `/admin` asks for the admin account. A successful sign-in sets an AES-GCM encrypted, HttpOnly, SameSite=Strict cookie (`__Host-` and Secure over HTTPS) for 12 hours. The cookie stops working if the admin user name in `.env.local` changes. Five wrong passwords within ten minutes lock sign-in for five minutes. The page shows:

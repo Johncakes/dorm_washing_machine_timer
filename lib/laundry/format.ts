@@ -9,6 +9,7 @@ export const STATUS_LABELS: Record<MachineStatus, string> = {
   unknown: "연결 안 됨",
   error: "확인 필요",
   offline: "확인 필요",
+  disconnected: "연결 끊김",
 };
 
 export const KIND_LABELS: Record<MachineKind, string> = { washer: "세탁기", dryer: "건조기" };
@@ -23,7 +24,8 @@ export function isTimed(m: Machine): m is Machine & { remaining: number } {
 
 export const isSoon = (m: Machine) => m.status === "running" && isTimed(m) && m.remaining <= SOON_MINUTES;
 
-export const isProblem = (m: Machine) => m.status === "offline" || m.status === "unavailable" || m.status === "error";
+export const isProblem = (m: Machine) =>
+  m.status === "offline" || m.status === "unavailable" || m.status === "error" || m.status === "disconnected";
 
 /** The status bubble's colour: free (green), busy (blue, running or paused), or problem (red). None for unconnected. */
 export type StatusTone = "free" | "busy" | "problem";

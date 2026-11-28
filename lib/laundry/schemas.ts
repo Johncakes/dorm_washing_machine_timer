@@ -7,7 +7,12 @@ import { z } from "zod";
 export const MACHINE_KINDS = ["washer", "dryer"] as const;
 export const MachineKindSchema = z.enum(MACHINE_KINDS);
 
-export const MACHINE_STATUSES = ["running", "ready", "paused", "unavailable", "unknown", "error", "offline"] as const;
+/**
+ * "unknown": never connected. "disconnected": the usage log has read it before,
+ * but the current SmartThings token no longer lists it (say, someone registered
+ * it to their own account).
+ */
+export const MACHINE_STATUSES = ["running", "ready", "paused", "unavailable", "unknown", "error", "offline", "disconnected"] as const;
 export const MachineStatusSchema = z.enum(MACHINE_STATUSES);
 
 export const API_ERROR_CODES = [

@@ -11,6 +11,7 @@ import {
   MachineHistoryResponseSchema,
   PollerStatusSchema,
 } from "./schemas";
+import type { AreaName } from "./machines";
 import type { ApiError, LoginRequest, MachineKind, TokenRequest } from "./types";
 
 const TIMEOUT_MS = 18_000;
@@ -63,7 +64,8 @@ const postJson = (payload: LoginRequest | TokenRequest | Record<string, never>):
 
 export const laundryApi = {
   live: () => request("laundry/live", LiveResponseSchema),
-  history: (kind: MachineKind, id: number) => request(`laundry/history?kind=${kind}&id=${id}`, MachineHistoryResponseSchema),
+  history: (area: AreaName, kind: MachineKind, id: number) =>
+    request(`laundry/history?${new URLSearchParams({ area, kind, id: String(id) })}`, MachineHistoryResponseSchema),
 };
 
 export const adminApi = {

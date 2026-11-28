@@ -173,6 +173,31 @@ export function recordReadings(db: DatabaseSync, readings: readonly DeviceReadin
   });
 }
 
+// --- Known machines ---------------------------------------------------------------
+
+const KnownMachineRowSchema = z.object({
+  device_id: z.string(),
+  kind: z.enum(["washer", "dryer"]),
+  number: z.number(),
+  last_seen: z.string(),
+});
+
+/** A machine the log has read at some point, with when it was last read. */
+export interface KnownMachine {
+  deviceId: string;
+  kind: "washer" | "dryer";
+  number: number;
+  lastSeen: string;
+}
+
+/** Every machine the log has ever read. */
+export function knownMachines(db: DatabaseSync): KnownMachine[] {
+  return z
+    .array(KnownMachineRowSchema)
+    .parse(db.prepare("SELECT device_id, kind, number, last_seen FROM machines").all())
+    .map((row) => ({ deviceId: row.device_id, kind: row.kind, number: row.number, lastSeen: row.last_seen }));
+}
+
 // --- Outages --------------------------------------------------------------------
 
 /** Why there is no data for a stretch of time. */

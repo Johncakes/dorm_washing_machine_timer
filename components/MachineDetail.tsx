@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { laundryApi } from "@/lib/laundry/api-client";
 import { KIND_LABELS, STATUS_LABELS, clockTime, finishTime, isTimed, statusTone } from "@/lib/laundry/format";
+import type { AreaName } from "@/lib/laundry/machines";
 import { OUTCOME_LABELS, changeText, dateTime, duration, minutesBetween, splitUses, timeOnly } from "@/lib/laundry/log-format";
 import type { Cycle, Machine, MachineKind } from "@/lib/laundry/types";
 import { CloseIcon } from "./icons";
@@ -11,6 +12,7 @@ import { Modal } from "./Modal";
 interface MachineDetailProps {
   /** The machine to show, kept up to date by the dashboard's polling, or null when closed. */
   machine: Machine | null;
+  area: AreaName;
   kind: MachineKind;
   onClose: () => void;
 }
@@ -21,7 +23,7 @@ type History = { state: "loading" } | { state: "ready"; cycles: Cycle[] } | { st
  * A machine's details: how many minutes are left and when it ends, when the
  * current use started and what it has done so far, and the use before it.
  */
-export function MachineDetail({ machine, kind, onClose }: MachineDetailProps) {
+export function MachineDetail({ machine, area, kind, onClose }: MachineDetailProps) {
   const [history, setHistory] = useState<History>({ state: "loading" });
   const open = machine !== null;
   const id = machine?.id ?? 0;
@@ -33,14 +35,14 @@ export function MachineDetail({ machine, kind, onClose }: MachineDetailProps) {
 
     let cancelled = false;
 
-    void laundryApi.history(kind, id).then((result) => {
+    void laundryApi.history(area, kind, id).then((result) => {
       if (!cancelled) setHistory(result.ok ? { state: "ready", cycles: result.data.cycles } : { state: "error" });
     });
 
     return () => {
       cancelled = true;
     };
-  }, [open, kind, id, status]);
+  }, [open, area, kind, id, status]);
 
   const uses = history.state === "ready" ? splitUses(status, history.cycles) : { current: null, previous: [] };
   const tone = machine ? statusTone(machine) : null;
@@ -71,6 +73,8 @@ export function MachineDetail({ machine, kind, onClose }: MachineDetailProps) {
             {STATUS_LABELS[machine.status]}
           </p>
 
+          <ConnectionNote machine={machine} />
+
           <NowSection machine={machine} current={uses.current} />
 
           {history.state === "loading" && <p className="detail-note">기록을 불러오는 중…</p>}
@@ -96,6 +100,27 @@ export function MachineDetail({ machine, kind, onClose }: MachineDetailProps) {
       )}
     </Modal>
   );
+}
+
+interface ConnectionNoteProps {
+  machine: Machine;
+}
+
+/** Why a machine has no live reading, and that its earlier uses are still below. */
+function ConnectionNote({ machine }: ConnectionNoteProps) {
+  if (machine.status === "disconnected")
+    return (
+      <p className="detail-note detail-warning">
+        SmartThings에서 이 기기를 더 이상 읽을 수 없어요
+        {machine.updatedAt && ` (마지막 확인 ${dateTime(machine.updatedAt)})`}. 다른 계정에 등록됐을 수 있어요. 이전 기록은 아래에서 볼 수
+        있어요.
+      </p>
+    );
+
+  if (machine.status === "unknown")
+    return <p className="detail-note">SmartThings에 연결되지 않은 기기예요. 기록이 있으면 아래에 보여요.</p>;
+
+  return null;
 }
 
 interface NowSectionProps {

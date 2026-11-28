@@ -8,7 +8,7 @@ import { DeviceEntrySchema, type DeviceEntry } from "./devices";
 import { serverKey } from "./guard";
 import { readUsageLog } from "./cycles";
 import { type Extension, applyExtensions, machineKey } from "./extensions";
-import { type OutageReason, currentOutage, endOutage, recordReadings, startOutage } from "./recorder";
+import { type KnownMachine, type OutageReason, currentOutage, endOutage, knownMachines, recordReadings, startOutage } from "./recorder";
 import { UpstreamError, readMachines } from "./smartthings";
 
 /**
@@ -198,7 +198,61 @@ export function currentReading(now = Date.now()): LiveMachineState[] | null {
 
   if (!state.timer || !state.token || !latest || now - latest.at > SNAPSHOT_MAX_AGE_MS) return null;
 
-  return latest.states;
+  return [...latest.states, ...disconnectedMachines(latest.states, now)];
+}
+
+/** A machine the log knows but the current token doesn't list, shown as disconnected. */
+function disconnectedState(machine: KnownMachine, checkedAt: string): LiveMachineState {
+  return {
+    kind: machine.kind,
+    id: machine.number,
+    status: "disconnected",
+    remaining: null,
+    extendedMinutes: 0,
+    total: null,
+    progress: null,
+    course: "SmartThings에서 더 이상 읽을 수 없어요",
+    online: false,
+    healthKnown: false,
+    checkedAt,
+    updatedAt: machine.lastSeen,
+    completionTime: null,
+    live: true,
+  };
+}
+
+/**
+ * Machines the log has read before that the current token no longer lists,
+ * except where another machine now has the same number.
+ */
+function disconnectedMachines(states: readonly LiveMachineState[], now: number): LiveMachineState[] {
+  const db = state.db;
+
+  if (!db) return [];
+
+  try {
+    const polled = new Set(state.devices.map((device) => device.deviceId));
+    const shown = new Set(states.map(machineKey));
+    const checkedAt = new Date(now).toISOString();
+
+    const result: LiveMachineState[] = [];
+
+    for (const machine of knownMachines(db)) {
+      const key = machineKey({ kind: machine.kind, id: machine.number });
+
+      // One card per number: a polled machine, or the first disconnected one.
+      if (polled.has(machine.deviceId) || shown.has(key)) continue;
+
+      shown.add(key);
+      result.push(disconnectedState(machine, checkedAt));
+    }
+
+    return result;
+  } catch (error) {
+    console.error("[laundry] could not read the known machines:", error);
+
+    return [];
+  }
 }
 
 /** When the token stops working at the latest: 24 hours after Samsung issued it, which was no later than when it was connected. */

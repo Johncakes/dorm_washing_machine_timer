@@ -5,7 +5,7 @@ import { UnlinkIcon } from "./icons";
 interface MachineCardProps {
   machine: Machine;
   kind: MachineKind;
-  /** Opens the machine's detail pop-up. Unconnected machines have none. */
+  /** Opens the machine's detail pop-up. */
   onOpen: () => void;
 }
 
@@ -14,8 +14,8 @@ interface MachineCardProps {
  * (green free, blue in use, red needs checking), the minutes left in blue while it
  * runs, and a short status word at the bottom ("02:35 완료 예상"; "02:35 완료" on phone-sized cards). A free
  * machine says "사용 가능" in the middle instead, where a running one shows its
- * minutes. Only a machine finishing soon is filled. Clicking a connected card opens
- * its details.
+ * minutes. Only a machine finishing soon is filled. Clicking any card opens its
+ * details, unconnected ones included, so earlier uses stay viewable.
  */
 export function MachineCard({ machine, kind, onOpen }: MachineCardProps) {
   const label = machineLabel(machine, kind);
@@ -70,12 +70,8 @@ export function MachineCard({ machine, kind, onOpen }: MachineCardProps) {
 
       {machine.status === "running" && elapsed !== null && <span className="card-progress" style={{ inlineSize: `${elapsed * 100}%` }} />}
 
-      {machine.status === "unknown" ? (
-        <span className="visually-hidden">{label}</span>
-      ) : (
-        // Covers the whole card, so anywhere on it opens the details.
-        <button type="button" className="card-hit" aria-label={`${label}. 자세히 보기`} aria-haspopup="dialog" onClick={onOpen} />
-      )}
+      {/* Covers the whole card, so anywhere on it opens the details. */}
+      <button type="button" className="card-hit" aria-label={`${label}. 자세히 보기`} aria-haspopup="dialog" onClick={onOpen} />
     </li>
   );
 }
