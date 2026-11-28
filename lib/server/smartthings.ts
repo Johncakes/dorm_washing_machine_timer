@@ -43,6 +43,7 @@ const JOB_PHASES = [
   "cooling",
   "wrinklePrevent",
   "weightSensing",
+  "soilLevelSensing",
   "none",
 ] as const;
 
@@ -192,6 +193,7 @@ const COURSE_NAMES = {
   cooling: "냉각",
   wrinklePrevent: "구김 방지",
   weightSensing: "무게 감지",
+  soilLevelSensing: "오염도 감지",
   none: "대기",
 } as const satisfies Record<(typeof JOB_PHASES)[number], string>;
 

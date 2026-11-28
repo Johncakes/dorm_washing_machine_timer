@@ -46,6 +46,7 @@ export const OUTCOME_LABELS: Record<(typeof CYCLE_OUTCOMES)[number], string> = {
 const PHASE_LABELS = new Map([
   ["drumCleaning", "통세척"],
   ["weightSensing", "무게 감지"],
+  ["soilLevelSensing", "오염도 감지"],
   ["wash", "세탁"],
   ["washing", "세탁"],
   ["aIWash", "AI 세탁"],
