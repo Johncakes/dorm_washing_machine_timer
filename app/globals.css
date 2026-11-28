@@ -728,11 +728,17 @@ svg {
 .log-row summary,
 .log-gap {
   display: grid;
-  grid-template-columns: 72px 152px 76px 76px 1fr;
+  grid-template-columns: 152px 76px 76px 1fr;
   align-items: center;
   gap: 8px;
   padding: 12px 4px;
   font-variant-numeric: tabular-nums;
+}
+
+/* With the machine named on each row (the all-logs list). */
+.log[data-machine] .log-row summary,
+.log[data-machine] .log-gap {
+  grid-template-columns: 112px 152px 76px 76px 1fr;
 }
 
 .log-row summary {
@@ -746,6 +752,13 @@ svg {
 
 .log-machine {
   font-weight: 700;
+  white-space: nowrap;
+}
+
+.log-machine small {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
 }
 
 .log-time {
@@ -799,7 +812,7 @@ svg {
 .events {
   display: grid;
   gap: 6px;
-  margin: 0 0 12px 88px;
+  margin: 0 0 12px 12px;
   font-size: 13px;
   color: var(--sub);
 }
@@ -827,11 +840,14 @@ svg {
   }
 
   .log-row summary,
-  .log-gap {
+  .log-gap,
+  .log[data-machine] .log-row summary,
+  .log[data-machine] .log-gap {
     grid-template-columns: 1fr auto;
     gap: 2px 8px;
   }
 
+  .log-machine,
   .log-time {
     grid-column: 1;
   }
@@ -855,6 +871,149 @@ svg {
   .events {
     margin-left: 4px;
   }
+}
+
+/* ---- Per-machine lists and the machine log modal ----------------------- */
+
+.device-area + .device-area {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.device-area-title {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 0 0 10px;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.device-area-title small {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.device-kinds {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 640px) {
+  .device-kinds {
+    grid-template-columns: 1fr;
+  }
+}
+
+.device-list {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.device-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--bg);
+  text-align: left;
+  font-size: 14px;
+}
+
+.device-row:hover:not(:disabled) {
+  background: var(--blue-soft);
+}
+
+.device-row:disabled {
+  cursor: default;
+  color: var(--faint);
+}
+
+.device-name {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.device-busy {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--blue-soft);
+  color: var(--blue);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.device-note {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+dialog {
+  width: min(760px, calc(100vw - 32px));
+  max-height: min(80dvh, 720px);
+  padding: 20px;
+  border: 0;
+  border-radius: 20px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 20px 60px rgb(0 0 0 / 20%);
+}
+
+dialog::backdrop {
+  background: rgb(0 0 0 / 40%);
+}
+
+.dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+
+.dialog-head h2 {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.dialog-head h2 small {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.dialog-note {
+  margin-bottom: 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.icon-button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+}
+
+.icon-button svg {
+  width: 20px;
+  height: 20px;
 }
 
 @media (prefers-reduced-motion: reduce) {

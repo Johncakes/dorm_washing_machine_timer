@@ -5,7 +5,8 @@ import { usePageVisible } from "@/hooks/usePageVisible";
 import { adminApi } from "@/lib/laundry/api-client";
 import type { AdminLogResponse } from "@/lib/laundry/types";
 import { TokenPanel } from "./TokenPanel";
-import { UsageLog } from "./UsageLog";
+import { AllLogs } from "./AllLogs";
+import { DeviceLogs } from "./DeviceLogs";
 
 /** How often the console refreshes the log while visible. */
 const REFRESH_MS = 30_000;
@@ -63,7 +64,8 @@ export function AdminConsole({ onSignedOut }: AdminConsoleProps) {
         </p>
       )}
       {log && <TokenPanel poller={log.poller} onConnected={() => setReload((n) => n + 1)} />}
-      {log && <UsageLog cycles={log.cycles} outages={log.outages} since={log.since} />}
+      {log && <DeviceLogs cycles={log.cycles} outages={log.outages} />}
+      {log && <AllLogs cycles={log.cycles} outages={log.outages} since={log.since} />}
       <button type="button" className="text-button sign-out" onClick={signOut}>
         로그아웃
       </button>

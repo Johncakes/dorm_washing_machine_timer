@@ -18,6 +18,15 @@ export type AreaName = (typeof AREAS)[number]["name"];
  */
 export const LIVE_AREA: AreaName = "다산";
 
+/**
+ * The area a connected machine belongs to. Samsung doesn't say which building a
+ * machine is in, so every connected machine is in LIVE_AREA for now; assigning
+ * machines to the other area later only changes this function.
+ */
+export function areaOf(_machine: { kind: MachineKind; id: number }): AreaName {
+  return LIVE_AREA;
+}
+
 /** Rows from top to bottom. */
 export const ROW_KINDS: readonly MachineKind[] = ["dryer", "washer"];
 

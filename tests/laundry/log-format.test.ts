@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dateTime, duration, eventLabel, logEntries, minutesBetween, timeOnly } from "@/lib/laundry/log-format";
+import { dateTime, duration, eventLabel, logEntries, machineUse, minutesBetween, timeOnly } from "@/lib/laundry/log-format";
 import type { Cycle, Outage } from "@/lib/laundry/types";
 
 describe("log formatting", () => {
@@ -45,5 +45,33 @@ describe("log formatting", () => {
     const outage: Outage = { startedAt: "2026-11-28T06:00:00Z", endedAt: null, reason: "no_token" };
 
     expect(logEntries([cycle], [outage]).map((entry) => entry.type)).toEqual(["outage", "cycle"]);
+  });
+});
+
+describe("machineUse", () => {
+  const cycle = (kind: "washer" | "dryer", id: number, startedAt: string, outcome: Cycle["outcome"]): Cycle => ({
+    kind,
+    id,
+    startedAt,
+    startedBeforeLog: false,
+    endedAt: null,
+    finishedAt: null,
+    outcome,
+    course: null,
+    extendedMinutes: 0,
+    progress: null,
+    events: [],
+  });
+
+  it("counts one machine's uses, its latest start, and whether it is going now", () => {
+    const cycles = [
+      cycle("washer", 2, "2026-11-28T03:00:00Z", "completed"),
+      cycle("washer", 2, "2026-11-28T05:00:00Z", "running"),
+      cycle("dryer", 2, "2026-11-28T06:00:00Z", "completed"),
+    ];
+
+    expect(machineUse(cycles, { kind: "washer", id: 2 })).toEqual({ uses: 2, lastStartedAt: "2026-11-28T05:00:00Z", inUse: true });
+    expect(machineUse(cycles, { kind: "dryer", id: 2 })).toEqual({ uses: 1, lastStartedAt: "2026-11-28T06:00:00Z", inUse: false });
+    expect(machineUse(cycles, { kind: "washer", id: 5 })).toEqual({ uses: 0, lastStartedAt: null, inUse: false });
   });
 });

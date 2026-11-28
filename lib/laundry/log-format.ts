@@ -105,6 +105,27 @@ export function eventLabel(event: CycleEvent): string {
   }
 }
 
+/** One machine's use in the log window, for its row in the per-machine list. */
+export interface MachineUse {
+  /** Cycles that started in the window (or are still going). */
+  uses: number;
+  /** When the most recent cycle started, or null. */
+  lastStartedAt: string | null;
+  /** A cycle is still going (running or paused). */
+  inUse: boolean;
+}
+
+export function machineUse(cycles: readonly Cycle[], machine: { kind: string; id: number }): MachineUse {
+  const own = cycles.filter((cycle) => cycle.kind === machine.kind && cycle.id === machine.id);
+  const latest = own.reduce<Cycle | null>((best, cycle) => (best === null || cycle.startedAt > best.startedAt ? cycle : best), null);
+
+  return {
+    uses: own.length,
+    lastStartedAt: latest?.startedAt ?? null,
+    inUse: own.some((cycle) => cycle.outcome === "running" || cycle.outcome === "paused"),
+  };
+}
+
 /** A cycle or an outage, merged into one newest-first list. */
 export type LogEntry = { type: "cycle"; at: string; cycle: Cycle } | { type: "outage"; at: string; outage: Outage };
 
