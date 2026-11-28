@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { openDatabase } from "@/lib/server/db";
-import { type ChangeRow, cyclesFor, readUsageLog } from "@/lib/server/cycles";
+import { type ChangeRow, cyclesFor, lastCycles, readUsageLog } from "@/lib/server/cycles";
 import { recordReadings } from "@/lib/server/recorder";
 import { DeviceStatusSchema, RawStatusSchema, normalizeStatus } from "@/lib/server/smartthings";
 
@@ -218,6 +218,15 @@ describe("readUsageLog", () => {
     ]);
 
     expect(log.outages).toEqual([{ startedAt: at(20), endedAt: at(22), reason: "rate_limited" }]);
+
+    // The card gets each machine's newest cycle, with its latest change after the start.
+    expect(lastCycles(db, at(-60)).get("washer-2")).toEqual({
+      startedAt: at(55),
+      startedBeforeLog: false,
+      latest: null,
+      endedAt: null,
+      outcome: "running",
+    });
 
     // Cycles that started before the window and ended are left out; the open one stays.
     expect(readUsageLog(db, at(53)).cycles.map((c) => c.startedAt)).toEqual([at(55)]);

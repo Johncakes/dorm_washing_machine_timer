@@ -297,6 +297,7 @@ export function normalizeStatus(
     updatedAt: modern?.remainingTime?.timestamp ?? modern?.operatingState?.timestamp ?? legacy?.machineState?.timestamp ?? null,
     completionTime: legacy?.completionTime?.value ?? null,
     extendedMinutes: 0,
+    lastCycle: null,
     live: true,
   };
 }
@@ -504,6 +505,7 @@ function unreadable(device: DeviceEntry, error: UpstreamError, checkedAt: string
     updatedAt: null,
     completionTime: null,
     extendedMinutes: 0,
+    lastCycle: null,
     live: true,
   };
 }

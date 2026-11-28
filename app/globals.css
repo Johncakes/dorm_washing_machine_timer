@@ -491,6 +491,66 @@ svg {
   background: var(--blue);
 }
 
+/* The small timeline at the bottom: start, latest change, end. The last line is the one that matters most. */
+.card-lines {
+  position: absolute;
+  left: 10cqi;
+  right: 6cqi;
+  bottom: 9cqi;
+  display: grid;
+  gap: 1.5cqi;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: max(10px, 10cqi);
+  font-weight: 600;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.card-lines li {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.card-lines li:last-child {
+  color: var(--sub);
+}
+
+.card[data-soon] .card-lines li:last-child {
+  color: var(--blue);
+}
+
+/* Make room above the lines for the minutes or "사용 가능". */
+.card[data-lines="2"] :is(.card-time, .card-free) {
+  inset: 0 0 26cqi;
+}
+
+.card[data-lines="3"] :is(.card-time, .card-free) {
+  inset: 4cqi 0 38cqi;
+}
+
+.card[data-lines="3"] .card-time {
+  font-size: 24cqi;
+}
+
+/* Phone-sized cards: only the last line, the minutes back in the middle. */
+@container (max-width: 110px) {
+  .card-lines li:not(:last-child) {
+    display: none;
+  }
+
+  .card[data-lines] :is(.card-time, .card-free) {
+    inset: 0 0 8cqi;
+  }
+
+  .card[data-lines] .card-time {
+    font-size: 28cqi;
+  }
+}
+
 /* Finishing soon: the only filled card. */
 .card[data-soon] {
   background: var(--blue-soft);

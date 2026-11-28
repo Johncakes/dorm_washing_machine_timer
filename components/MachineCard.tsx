@@ -1,29 +1,41 @@
-import { elapsedFraction, extensionLabel, isSoon, isTimed, machineLabel, statusTone, statusWord } from "@/lib/laundry/format";
+import { cardLines, elapsedFraction, extensionLabel, isSoon, isTimed, machineLabel, statusTone, statusWord } from "@/lib/laundry/format";
 import type { Machine, MachineKind } from "@/lib/laundry/types";
 import { UnlinkIcon } from "./icons";
 
 interface MachineCardProps {
   machine: Machine;
   kind: MachineKind;
+  /** The current time, for how recent the last use is. */
+  now: number;
 }
 
 /**
  * One square card: the machine number, a status bubble in the top-right corner
  * (green free, blue in use, red needs checking), the minutes left in blue while it
- * runs, and a short status word at the bottom ("02:35 종료", "곧 끝나요"). A free
- * machine says "사용 가능" in the middle instead, where a running one shows its
- * minutes. Only a machine finishing soon is filled; nothing on the card looks like a button.
+ * runs or "사용 가능" when free, and a small timeline at the bottom: when the
+ * current or last use started, its latest change, and when it ends or ended.
+ * Phone-sized cards keep only the last line. Only a machine finishing soon is
+ * filled; nothing on the card looks like a button.
  */
-export function MachineCard({ machine, kind }: MachineCardProps) {
+export function MachineCard({ machine, kind, now }: MachineCardProps) {
   const label = machineLabel(machine, kind);
   const elapsed = elapsedFraction(machine);
-  const word = statusWord(machine);
   const extension = extensionLabel(machine) !== null ? machine.extendedMinutes : null;
   const tone = statusTone(machine);
   const free = machine.status === "ready";
+  const lines = cardLines(machine, now);
+  // Problems and unconnected machines keep their single status word.
+  const word = tone === "problem" ? statusWord(machine) : null;
 
   return (
-    <li className="card" data-status={machine.status} data-soon={isSoon(machine) || undefined} aria-label={label} title={label}>
+    <li
+      className="card"
+      data-status={machine.status}
+      data-soon={isSoon(machine) || undefined}
+      data-lines={lines.length || undefined}
+      aria-label={label}
+      title={label}
+    >
       <span className="card-number">{machine.id}</span>
 
       {(extension || tone) && (
@@ -50,10 +62,18 @@ export function MachineCard({ machine, kind }: MachineCardProps) {
         </span>
       )}
 
-      {free && word && <span className="card-free">{word}</span>}
+      {free && <span className="card-free">{statusWord(machine)}</span>}
 
-      {!free && word && (
-        <span className="card-word" data-tone={tone === "problem" ? "problem" : undefined}>
+      {lines.length > 0 && (
+        <ol className="card-lines" aria-hidden="true">
+          {lines.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ol>
+      )}
+
+      {word && (
+        <span className="card-word" data-tone="problem">
           {word}
         </span>
       )}
