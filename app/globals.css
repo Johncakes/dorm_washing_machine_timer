@@ -14,7 +14,6 @@
   color-scheme: light;
   --bg: #f2f4f6;
   --surface: #ffffff;
-  --off-tile: #e5e8eb;
   --ink: #191f28;
   --sub: #4e5968;
   --muted: #8b95a1;
@@ -34,7 +33,6 @@
     color-scheme: dark;
     --bg: #101113;
     --surface: #1d1f23;
-    --off-tile: #17191c;
     --ink: #f2f4f6;
     --sub: #b0b8c1;
     --muted: #8b95a1;
@@ -52,7 +50,6 @@
   color-scheme: dark;
   --bg: #101113;
   --surface: #1d1f23;
-  --off-tile: #17191c;
   --ink: #f2f4f6;
   --sub: #b0b8c1;
   --muted: #8b95a1;
@@ -553,15 +550,7 @@ svg {
   color: var(--faint);
 }
 
-/* Not connected: recessed grey tile with a small broken chain. */
-.card[data-status="unknown"] {
-  background: var(--off-tile);
-}
-
-.card[data-status="unknown"] .card-number {
-  color: var(--faint);
-}
-
+/* Not connected: a broken chain in the middle, with the red bubble and "연결 안 됨". */
 .card-unlink {
   position: absolute;
   inset: 0;

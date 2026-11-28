@@ -24,10 +24,11 @@ export function isTimed(m: Machine): m is Machine & { remaining: number } {
 
 export const isSoon = (m: Machine) => m.status === "running" && isTimed(m) && m.remaining <= SOON_MINUTES;
 
+/** Anything we can't read counts as a problem, including machines that were never connected. */
 export const isProblem = (m: Machine) =>
-  m.status === "offline" || m.status === "unavailable" || m.status === "error" || m.status === "disconnected";
+  m.status === "offline" || m.status === "unavailable" || m.status === "error" || m.status === "disconnected" || m.status === "unknown";
 
-/** The status bubble's colour: free (green), busy (blue, running or paused), or problem (red). None for unconnected. */
+/** The status bubble's colour: free (green), busy (blue, running or paused), or problem (red). */
 export type StatusTone = "free" | "busy" | "problem";
 
 export function statusTone(m: Machine): StatusTone | null {
@@ -68,8 +69,6 @@ export function finishTime(m: Machine): string | null {
 
 /** The short word at the bottom of a card. */
 export function statusWord(m: Machine): string | null {
-  if (m.status === "unknown") return null;
-
   if (m.status === "running") {
     const finish = finishTime(m);
 

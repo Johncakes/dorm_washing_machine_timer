@@ -13,7 +13,7 @@ describe("statusWord", () => {
     expect(statusWord({ id: 1, status: "paused", remaining: 20 })).toBe("일시정지");
     expect(statusWord({ id: 1, status: "offline" })).toBe("확인 필요");
     expect(statusWord({ id: 1, status: "disconnected" })).toBe("연결 끊김");
-    expect(statusWord({ id: 1, status: "unknown" })).toBeNull();
+    expect(statusWord({ id: 1, status: "unknown" })).toBe("연결 안 됨");
   });
 });
 
@@ -39,7 +39,7 @@ describe("extensionLabel", () => {
 });
 
 describe("statusTone", () => {
-  it("is green when free, blue in use, red when it needs checking, and absent when unconnected", () => {
+  it("is green when free, blue in use, and red when it needs checking or isn't connected", () => {
     expect(statusTone({ id: 1, status: "ready" })).toBe("free");
     expect(statusTone({ id: 1, status: "running" })).toBe("busy");
     expect(statusTone({ id: 1, status: "paused" })).toBe("busy");
@@ -47,6 +47,6 @@ describe("statusTone", () => {
     expect(statusTone({ id: 1, status: "unavailable" })).toBe("problem");
     expect(statusTone({ id: 1, status: "error" })).toBe("problem");
     expect(statusTone({ id: 1, status: "disconnected" })).toBe("problem");
-    expect(statusTone({ id: 1, status: "unknown" })).toBeNull();
+    expect(statusTone({ id: 1, status: "unknown" })).toBe("problem");
   });
 });
