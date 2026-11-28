@@ -1,6 +1,6 @@
 import { KIND_LABELS } from "@/lib/laundry/format";
 import { areaOf } from "@/lib/laundry/machines";
-import { type LogEntry, OUTAGE_LABELS, byDay, changeText, timeOnly } from "@/lib/laundry/log-format";
+import { type LogEntry, byDay, changeText, timeOnly } from "@/lib/laundry/log-format";
 
 interface LogListProps {
   entries: LogEntry[];
@@ -8,7 +8,7 @@ interface LogListProps {
   showMachine: boolean;
 }
 
-/** Every change, newest first, one line each, under a heading per day. Gaps in the data are lines too. */
+/** Every change, newest first, one line each, under a heading per day. */
 export function LogList({ entries, showMachine }: LogListProps) {
   if (entries.length === 0) return <p className="empty">아직 기록이 없어요.</p>;
 
@@ -34,23 +34,6 @@ interface LogLineProps {
 }
 
 function LogLine({ entry, showMachine }: LogLineProps) {
-  if (entry.type === "gap") {
-    const { outage } = entry;
-
-    return (
-      <li className="log-line" data-tone="gap">
-        <time dateTime={outage.startedAt}>{timeOnly(outage.startedAt)}</time>
-        {showMachine && <span className="log-machine">전체</span>}
-        <span className="log-what">
-          <span className="log-label">기록 없음</span>
-          <span className="log-detail">
-            {OUTAGE_LABELS[outage.reason]} · {outage.endedAt ? `${timeOnly(outage.endedAt)}까지` : "지금까지"}
-          </span>
-        </span>
-      </li>
-    );
-  }
-
   const { cycle, event } = entry;
   const text = changeText(event, cycle);
 

@@ -799,11 +799,6 @@ svg {
   color: var(--sub);
 }
 
-.log-line[data-tone="gap"] .log-label {
-  font-weight: 600;
-  color: var(--muted);
-}
-
 @media (max-width: 640px) {
   .admin {
     padding: 14px 16px 28px;

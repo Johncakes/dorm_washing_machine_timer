@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { byDay, changeText, dateTime, duration, logEntries, machineUse, minutesBetween, timeOnly } from "@/lib/laundry/log-format";
-import type { Cycle, CycleEvent, Outage } from "@/lib/laundry/types";
+import type { Cycle, CycleEvent } from "@/lib/laundry/types";
 
 describe("log formatting", () => {
   it("shows Korea time", () => {
@@ -71,22 +71,22 @@ describe("changeText", () => {
 });
 
 describe("logEntries", () => {
-  it("lists every change and gap newest first", () => {
-    const cycle = washer([ev(0, "start"), ev(10, "extend", { minutes: 8 }), ev(20, "phase", { phase: "rinse" })]);
-    const outage: Outage = { startedAt: AT(15), endedAt: AT(16), reason: "rate_limited" };
+  it("lists every change newest first, across machines", () => {
+    const four = washer([ev(0, "start"), ev(10, "extend", { minutes: 8 }), ev(20, "phase", { phase: "rinse" })]);
+    const five = washer([ev(15, "start")], { id: 5 });
 
-    expect(logEntries([cycle], [outage]).map((entry) => (entry.type === "gap" ? "gap" : entry.event.kind))).toEqual([
-      "phase",
-      "gap",
-      "extend",
-      "start",
+    expect(logEntries([four, five]).map((entry) => `${entry.cycle.id}:${entry.event.kind}`)).toEqual([
+      "4:phase",
+      "5:start",
+      "4:extend",
+      "4:start",
     ]);
   });
 
   it("keeps later events first when they share a time", () => {
     const cycle = washer([ev(0, "start"), ev(0, "phase", { phase: "wash" })]);
 
-    expect(logEntries([cycle], []).map((entry) => (entry.type === "change" ? entry.event.kind : ""))).toEqual(["phase", "start"]);
+    expect(logEntries([cycle]).map((entry) => entry.event.kind)).toEqual(["phase", "start"]);
   });
 
   it("groups lines by Korea-time day", () => {
@@ -96,7 +96,7 @@ describe("logEntries", () => {
       { at: "2026-11-28T15:10:00Z", kind: "finish", phase: null, minutes: null },
     ];
 
-    expect(byDay(logEntries([late], [])).map((day) => [day.day, day.entries.length])).toEqual([
+    expect(byDay(logEntries([late])).map((day) => [day.day, day.entries.length])).toEqual([
       ["11월 29일 (일)", 1],
       ["11월 28일 (토)", 1],
     ]);

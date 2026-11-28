@@ -1,6 +1,6 @@
 /** Display helpers for the admin usage log. No React, so they are easy to test. */
-import type { CYCLE_OUTCOMES, OUTAGE_REASONS } from "./schemas";
-import type { Cycle, CycleEvent, Outage } from "./types";
+import type { CYCLE_OUTCOMES } from "./schemas";
+import type { Cycle, CycleEvent } from "./types";
 
 /** "11/28 13:52" in Korea time. */
 export function dateTime(iso: string): string {
@@ -51,15 +51,6 @@ export const OUTCOME_LABELS: Record<(typeof CYCLE_OUTCOMES)[number], string> = {
   paused: "일시정지",
   completed: "완료",
   stopped: "중간 정지",
-};
-
-export const OUTAGE_LABELS: Record<(typeof OUTAGE_REASONS)[number], string> = {
-  no_token: "토큰 없음",
-  token_expired: "토큰 만료",
-  plan_required: "삼성 이용 조건",
-  rate_limited: "요청 제한",
-  upstream_error: "삼성 응답 없음",
-  server_stopped: "서버 꺼짐",
 };
 
 const PHASE_LABELS = new Map([
@@ -161,15 +152,17 @@ export function machineUse(cycles: readonly Cycle[], machine: { kind: string; id
   };
 }
 
-/** One line of the change log: a change in a cycle, or a stretch with no data. */
-export type LogEntry = { type: "change"; at: string; cycle: Cycle; event: CycleEvent } | { type: "gap"; at: string; outage: Outage };
+/** One line of the change log: a change in a cycle. */
+export interface LogEntry {
+  at: string;
+  cycle: Cycle;
+  event: CycleEvent;
+}
 
-/** Every change of every given cycle and every gap, newest first. */
-export function logEntries(cycles: readonly Cycle[], outages: readonly Outage[]): LogEntry[] {
-  return [
-    ...cycles.flatMap((cycle) => cycle.events.map((event): LogEntry => ({ type: "change", at: event.at, cycle, event }))),
-    ...outages.map((outage): LogEntry => ({ type: "gap", at: outage.startedAt, outage })),
-  ]
+/** Every change of every given cycle, newest first. Changes at the same moment keep their order, latest first. */
+export function logEntries(cycles: readonly Cycle[]): LogEntry[] {
+  return cycles
+    .flatMap((cycle) => cycle.events.map((event): LogEntry => ({ at: event.at, cycle, event })))
     .map((entry, order) => ({ entry, order }))
     .sort((a, b) => b.entry.at.localeCompare(a.entry.at) || b.order - a.order)
     .map(({ entry }) => entry);

@@ -3,17 +3,16 @@
 import { useState } from "react";
 import { AREAS, type AreaName, areaOf } from "@/lib/laundry/machines";
 import { dateTime, logEntries } from "@/lib/laundry/log-format";
-import type { Cycle, Outage } from "@/lib/laundry/types";
+import type { Cycle } from "@/lib/laundry/types";
 import { LogList } from "./LogList";
 
 interface AllLogsProps {
   cycles: Cycle[];
-  outages: Outage[];
   since: string;
 }
 
 /** Every use of every machine, newest first, with the area on each row. Chips narrow it to one area. */
-export function AllLogs({ cycles, outages, since }: AllLogsProps) {
+export function AllLogs({ cycles, since }: AllLogsProps) {
   const [area, setArea] = useState<AreaName | null>(null);
   const shown = area ? cycles.filter((cycle) => areaOf(cycle) === area) : cycles;
 
@@ -35,7 +34,7 @@ export function AllLogs({ cycles, outages, since }: AllLogsProps) {
         ))}
       </div>
 
-      <LogList entries={logEntries(shown, outages)} showMachine />
+      <LogList entries={logEntries(shown)} showMachine />
     </section>
   );
 }

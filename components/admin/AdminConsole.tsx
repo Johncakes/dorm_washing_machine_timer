@@ -64,8 +64,8 @@ export function AdminConsole({ onSignedOut }: AdminConsoleProps) {
         </p>
       )}
       {log && <TokenPanel poller={log.poller} onConnected={() => setReload((n) => n + 1)} />}
-      {log && <DeviceLogs cycles={log.cycles} outages={log.outages} />}
-      {log && <AllLogs cycles={log.cycles} outages={log.outages} since={log.since} />}
+      {log && <DeviceLogs cycles={log.cycles} />}
+      {log && <AllLogs cycles={log.cycles} since={log.since} />}
       <button type="button" className="text-button sign-out" onClick={signOut}>
         로그아웃
       </button>

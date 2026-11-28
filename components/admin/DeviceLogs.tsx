@@ -4,14 +4,13 @@ import { useState } from "react";
 import { KIND_LABELS } from "@/lib/laundry/format";
 import { AREAS, type AreaName, LIVE_AREA, MACHINES_PER_KIND, ROW_KINDS, areaOf } from "@/lib/laundry/machines";
 import { dateTime, logEntries, machineUse } from "@/lib/laundry/log-format";
-import type { Cycle, MachineKind, Outage } from "@/lib/laundry/types";
+import type { Cycle, MachineKind } from "@/lib/laundry/types";
 import { CloseIcon } from "../icons";
 import { Modal } from "../Modal";
 import { LogList } from "./LogList";
 
 interface DeviceLogsProps {
   cycles: Cycle[];
-  outages: Outage[];
 }
 
 interface Selected {
@@ -31,7 +30,7 @@ const NUMBERS = Array.from({ length: MACHINES_PER_KIND }, (_, i) => i + 1);
  * that machine's log in a modal. Areas without connected machines are listed
  * but can't be opened.
  */
-export function DeviceLogs({ cycles, outages }: DeviceLogsProps) {
+export function DeviceLogs({ cycles }: DeviceLogsProps) {
   const [selected, setSelected] = useState<Selected | null>(null);
 
   const ownCycles = selected
@@ -105,7 +104,7 @@ export function DeviceLogs({ cycles, outages }: DeviceLogsProps) {
               </button>
             </div>
             <p className="dialog-note">최근 7일 {ownCycles.length}회 사용</p>
-            <LogList entries={logEntries(ownCycles, outages)} showMachine={false} />
+            <LogList entries={logEntries(ownCycles)} showMachine={false} />
           </>
         )}
       </Modal>
