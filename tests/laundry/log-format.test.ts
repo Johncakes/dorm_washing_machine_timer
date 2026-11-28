@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
+import { setHourCycle } from "@/lib/laundry/clock";
 import {
   byDay,
   changeText,
@@ -11,6 +12,9 @@ import {
   timeOnly,
 } from "@/lib/laundry/log-format";
 import type { Cycle, CycleEvent } from "@/lib/laundry/types";
+
+// These tests write times in 24-hour form; the 12-hour default has its own tests.
+beforeEach(() => setHourCycle("24"));
 
 describe("log formatting", () => {
   it("shows Korea time", () => {

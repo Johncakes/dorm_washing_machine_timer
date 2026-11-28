@@ -1,4 +1,5 @@
 /** Pure display helpers for the dashboard. No React, so they are easy to test. */
+import { formatClock } from "./clock";
 import type { Machine, MachineKind, MachineStatus } from "./types";
 
 export const STATUS_LABELS: Record<MachineStatus, string> = {
@@ -46,9 +47,9 @@ export function elapsedFraction(m: Machine): number | null {
   return Math.min(1, Math.max(0, m.progress / 100));
 }
 
-/** "14:32" in Korea time. */
+/** "2:32 PM" (or "14:32" with the 24-hour setting) in Korea time. */
 export function clockTime(date: Date): string {
-  return date.toLocaleTimeString("ko-KR", { timeZone: "Asia/Seoul", hour12: false, hour: "2-digit", minute: "2-digit" });
+  return formatClock(date);
 }
 
 /** "+8분 추가" while a running or paused cycle has gained time, else null. */

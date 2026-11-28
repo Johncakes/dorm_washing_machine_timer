@@ -13,7 +13,7 @@ interface MachineCardProps {
  * One square card: the machine number, a status bubble in the top-right corner
  * (green free, blue in use, red needs checking), the minutes left in blue while it
  * runs, and a short status word at the bottom left ("사용 가능", "02:35 완료 예상"
- * or "02:35 완료" on phone-sized cards, "연결 안 됨"). Only running machines put
+ * or just "2:35 PM" on phone-sized cards, "연결 안 됨"). Only running machines put
  * anything in the middle, so an empty middle reads as free. Only a machine
  * finishing soon is filled. Clicking any card opens its
  * details, unconnected ones included, so earlier uses stay viewable.
@@ -58,7 +58,8 @@ export function MachineCard({ machine, kind, onOpen }: MachineCardProps) {
         <span className="card-word" data-tone={tone === "free" || tone === "problem" ? tone : undefined}>
           {finish ? (
             <>
-              {finish} 완료<span className="card-word-optional"> 예상</span>
+              {finish}
+              <span className="card-word-optional"> 완료 예상</span>
             </>
           ) : (
             word

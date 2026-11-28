@@ -9,12 +9,15 @@ import { type AreaName, AREAS, LIVE_AREA, ROW_KINDS, unconnectedMachines, withLi
 import { Brand } from "./Brand";
 import { MachineCard } from "./MachineCard";
 import { MachineDetail } from "./MachineDetail";
+import { ClockToggle, useHourCycle } from "./ClockToggle";
 import { ThemeToggle } from "./ThemeToggle";
 import type { MachineKind } from "@/lib/laundry/types";
 
 /** One screen: each area answers "what's free?" first, then shows every machine. */
 export function LaundryDashboard() {
   const board = useLiveBoard();
+  // Re-render every time on the page when 12/24-hour is switched.
+  useHourCycle();
   const now = useNow(30_000);
 
   const liveMachines = withLiveMachines(board.machines);
@@ -30,6 +33,7 @@ export function LaundryDashboard() {
       <header className="bar">
         <Brand />
         <div className="bar-actions">
+          <ClockToggle />
           <ThemeToggle />
           <Link
             className="status"

@@ -1,30 +1,20 @@
 /** Display helpers for the admin usage log. No React, so they are easy to test. */
+import { formatClock, formatDateClock } from "./clock";
 import type { CYCLE_OUTCOMES } from "./schemas";
 import type { Cycle, CycleEvent } from "./types";
 
-/** "11/28 13:52" in Korea time. */
+/** "11/28 6:22 PM" (or "11/28 18:22" with the 24-hour setting) in Korea time. */
 export function dateTime(iso: string): string {
   const date = new Date(iso);
 
-  if (Number.isNaN(date.getTime())) return "";
-
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: "Asia/Seoul",
-    month: "numeric",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(date);
-
-  const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)?.value ?? "";
-
-  return `${part("month")}/${part("day")} ${part("hour")}:${part("minute")}`;
+  return Number.isNaN(date.getTime()) ? "" : formatDateClock(date);
 }
 
-/** "13:52" in Korea time. */
+/** "6:22 PM" (or "18:22") in Korea time. */
 export function timeOnly(iso: string): string {
-  return dateTime(iso).split(" ")[1] ?? "";
+  const date = new Date(iso);
+
+  return Number.isNaN(date.getTime()) ? "" : formatClock(date);
 }
 
 /** Whole minutes from `from` to `to`, or null if either is missing. */

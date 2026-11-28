@@ -183,6 +183,11 @@ svg {
   font-weight: 700;
   letter-spacing: -0.02em;
   white-space: nowrap;
+}
+
+/* The title text itself is what gives way on narrow screens. */
+.brand-text {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -192,6 +197,24 @@ svg {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+/* 12/24-hour switch: a small pill that names the format in use. */
+.clock-toggle {
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--sub);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.clock-toggle:hover {
+  color: var(--ink);
 }
 
 /* Light / dark switch: a round button beside the Live pill. */
@@ -252,6 +275,39 @@ svg {
 
 .status[data-state="offline"] {
   color: var(--muted);
+}
+
+/* Phones: tighter header buttons, so the title keeps its room. */
+@media (max-width: 480px) {
+  .brand {
+    gap: 8px;
+    font-size: 15px;
+  }
+
+  .bar-actions {
+    gap: 6px;
+  }
+
+  .clock-toggle {
+    height: 28px;
+    padding: 0 8px;
+    font-size: 11px;
+  }
+
+  .theme-toggle {
+    width: 28px;
+    height: 28px;
+  }
+
+  .theme-toggle svg {
+    width: 15px;
+    height: 15px;
+  }
+
+  .status {
+    padding: 6px 10px;
+    font-size: 12px;
+  }
 }
 
 .notice {
@@ -442,7 +498,7 @@ svg {
   white-space: nowrap;
 }
 
-/* Small cards (phones) keep just "+8분" and "18:22 완료". */
+/* Small cards (phones) keep just "+8분" and the finish time ("6:22 PM"). */
 @container (max-width: 110px) {
   .card-extra-word,
   .card-word-optional {
@@ -762,7 +818,7 @@ svg {
 /* One change per line: time, machine, what happened, detail. */
 .log-line {
   display: grid;
-  grid-template-columns: 48px minmax(0, 1fr);
+  grid-template-columns: 64px minmax(0, 1fr);
   align-items: baseline;
   column-gap: 12px;
   padding: 9px 4px;
@@ -772,7 +828,7 @@ svg {
 }
 
 .log[data-machine] .log-line {
-  grid-template-columns: 48px 112px minmax(0, 1fr);
+  grid-template-columns: 64px 112px minmax(0, 1fr);
 }
 
 .log-line time {
@@ -831,7 +887,7 @@ svg {
   }
 
   .log[data-machine] .log-line {
-    grid-template-columns: 44px minmax(0, 1fr);
+    grid-template-columns: 62px minmax(0, 1fr);
   }
 
   .log[data-machine] .log-what {
@@ -1179,7 +1235,7 @@ dialog#machine-detail {
 }
 
 .detail-timeline time {
-  min-width: 40px;
+  min-width: 58px;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }

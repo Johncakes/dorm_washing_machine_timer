@@ -5,7 +5,7 @@ export function Brand() {
   return (
     <h1 className="brand">
       <Image className="brand-mark" src="/gyeonggi-symbol.png" alt="" width={517} height={190} priority />
-      경기푸른미래관 세탁 모니터링
+      <span className="brand-text">경기푸른미래관 세탁 모니터링</span>
     </h1>
   );
 }

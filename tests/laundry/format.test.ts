@@ -1,5 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
+import { setHourCycle } from "@/lib/laundry/clock";
 import { extensionLabel, statusTone, statusWord, tokenWarning } from "@/lib/laundry/format";
+
+// These tests write times in 24-hour form; the 12-hour default has its own tests.
+beforeEach(() => setHourCycle("24"));
 
 const CHECKED = "2026-11-28T05:00:00Z"; // 14:00 in Korea
 
