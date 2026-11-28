@@ -193,10 +193,10 @@ function NowSection({ machine, current }: NowSectionProps) {
           <dt>지금 단계</dt>
           <dd>{machine.course || "—"}</dd>
         </div>
-        {(machine.extendedMinutes ?? 0) > 0 && (
+        {(machine.extendedTotalMinutes ?? 0) > 0 && (
           <div>
             <dt>늘어난 시간</dt>
-            <dd>+{machine.extendedMinutes}분</dd>
+            <dd>+{machine.extendedTotalMinutes}분</dd>
           </div>
         )}
       </dl>

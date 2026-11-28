@@ -232,6 +232,7 @@ function disconnectedState(machine: KnownMachine, checkedAt: string): LiveMachin
     status: "disconnected",
     remaining: null,
     extendedMinutes: 0,
+    extendedTotalMinutes: 0,
     total: null,
     progress: null,
     course: "SmartThings에서 더 이상 읽을 수 없어요",
@@ -318,7 +319,12 @@ export async function startPoller(path = databasePath()) {
 
     for (const cycle of readUsageLog(log, since).cycles)
       if (cycle.endedAt === null && cycle.outcome !== "completed")
-        state.extensions.set(machineKey(cycle), { active: true, remaining: null, minutes: cycle.extendedMinutes });
+        state.extensions.set(machineKey(cycle), {
+          active: true,
+          remaining: null,
+          minutes: cycle.events.findLast((e) => e.kind === "extend")?.minutes ?? 0,
+          total: cycle.extendedMinutes,
+        });
   });
 
   if (db && !state.token) await loadToken(db).catch((error) => console.error("[laundry] could not load the stored token:", error));
