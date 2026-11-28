@@ -60,18 +60,19 @@ export function MachineDetail({ machine, area, kind, onClose }: MachineDetailPro
       {machine && (
         <div className="detail">
           <div className="dialog-head">
-            <h2 id="machine-detail-title">
-              {KIND_LABELS[kind]} {machine.id}
-            </h2>
+            <div className="detail-title">
+              <h2 id="machine-detail-title">
+                {KIND_LABELS[kind]} {machine.id}
+              </h2>
+              <span className="detail-status" data-tone={tone ?? undefined}>
+                {tone && <span className="card-bubble" data-tone={tone} aria-hidden="true" />}
+                {STATUS_LABELS[machine.status]}
+              </span>
+            </div>
             <button type="button" className="icon-button" aria-label="닫기" onClick={onClose}>
               <CloseIcon />
             </button>
           </div>
-
-          <p className="detail-status" data-tone={tone ?? undefined}>
-            {tone && <span className="card-bubble" data-tone={tone} aria-hidden="true" />}
-            {STATUS_LABELS[machine.status]}
-          </p>
 
           <ConnectionNote machine={machine} />
 
@@ -133,12 +134,12 @@ function NowSection({ machine, current }: NowSectionProps) {
 
   return (
     <section className="detail-section" aria-labelledby="detail-now">
-      <h3 id="detail-now">지금 사용</h3>
+      <h3 id="detail-now">남은 시간</h3>
 
       <div className="detail-remaining">
         {isTimed(machine) ? (
           <>
-            <strong>{machine.remaining}</strong>분 남음
+            <strong>{machine.remaining}</strong>분
           </>
         ) : (
           <strong className="detail-paused">{STATUS_LABELS[machine.status]}</strong>

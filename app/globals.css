@@ -988,11 +988,18 @@ dialog#machine-detail {
   width: min(440px, calc(100vw - 32px));
 }
 
+/* The machine's name with its status beside it. */
+.detail-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
 .detail-status {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: 2px 0 4px;
   font-size: 14px;
   font-weight: 700;
   color: var(--sub);
