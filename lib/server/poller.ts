@@ -295,7 +295,11 @@ export async function startPoller(path = databasePath()) {
 
     for (const cycle of readUsageLog(log, since).cycles)
       if (cycle.endedAt === null && cycle.outcome !== "completed")
-        state.extensions.set(machineKey(cycle), { active: true, remaining: null, minutes: cycle.extendedMinutes });
+        state.extensions.set(machineKey(cycle), {
+          active: true,
+          remaining: null,
+          minutes: cycle.events.findLast((e) => e.kind === "extend")?.minutes ?? 0,
+        });
   });
 
   if (db && !state.token) await loadToken(db).catch((error) => console.error("[laundry] could not load the stored token:", error));

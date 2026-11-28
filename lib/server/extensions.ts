@@ -2,17 +2,19 @@ import "server-only";
 import type { LiveMachineState, MachineKind } from "@/lib/laundry/types";
 
 /**
- * Tracks how much time each machine's current cycle has gained, for the dashboard's
+ * Tracks the latest time each machine's current cycle has gained, for the dashboard's
  * "+N분 추가". Same rule as the usage log (`cycles.ts`): while a machine is running
- * or paused, remaining time jumping up by more than a minute is an extension. A
- * machine back at ready starts over; offline or unreadable keeps the cycle going.
+ * or paused, remaining time jumping up by more than a minute is an extension. The
+ * dashboard shows only the most recent extension, not the running total (the usage
+ * log keeps the total). A machine back at ready starts over; offline or unreadable
+ * keeps the cycle going.
  */
 export interface Extension {
   /** In a cycle (running or paused). */
   active: boolean;
   /** Last remaining time seen in this cycle. */
   remaining: number | null;
-  /** Minutes added during this cycle. */
+  /** Minutes added by the most recent extension in this cycle. */
   minutes: number;
 }
 
@@ -31,7 +33,7 @@ export function nextExtension(previous: Extension | undefined, reading: LiveMach
 
   const jump = remaining !== null && previous.remaining !== null && remaining > previous.remaining + 1 ? remaining - previous.remaining : 0;
 
-  return { active: true, remaining, minutes: previous.minutes + jump };
+  return { active: true, remaining, minutes: jump > 0 ? jump : previous.minutes };
 }
 
 /**

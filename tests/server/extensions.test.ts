@@ -29,10 +29,30 @@ function run(...readings: LiveMachineState[]): number[] {
 }
 
 describe("applyExtensions", () => {
-  it("adds up jumps in remaining time during a cycle", () => {
+  it("shows only the latest jump when time is added more than once", () => {
     expect(
       run(reading("running", 73), reading("running", 72), reading("running", 80), reading("running", 79), reading("running", 85)),
-    ).toEqual([0, 0, 8, 8, 14]);
+    ).toEqual([0, 0, 8, 8, 6]);
+  });
+
+  it("shows a single addition's amount and keeps it while the countdown runs", () => {
+    expect(
+      run(reading("running", 30), reading("running", 29), reading("running", 41), reading("running", 40), reading("running", 39)),
+    ).toEqual([0, 0, 12, 12, 12]);
+  });
+
+  it("starts a new cycle with no addition shown, then shows only that cycle's latest", () => {
+    expect(
+      run(
+        reading("running", 40),
+        reading("running", 55),
+        reading("running", 60),
+        reading("ready"),
+        reading("running", 70),
+        reading("running", 69),
+        reading("running", 73),
+      ),
+    ).toEqual([0, 15, 5, 0, 0, 0, 4]);
   });
 
   it("ignores a one-minute wobble and counts across a pause", () => {
