@@ -129,7 +129,7 @@ function NowSection({ machine, current }: NowSectionProps) {
           <dd>{current ? clockTime(new Date(current.startedAt)) : "—"}</dd>
         </div>
         <div>
-          <dt>종료 예정</dt>
+          <dt>완료 예상</dt>
           <dd>{finish ?? "—"}</dd>
         </div>
         <div>

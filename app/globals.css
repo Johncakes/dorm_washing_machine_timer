@@ -2,7 +2,7 @@
 
 /*
  * Colour roles are fixed:
- *   blue  = time / in use (big minutes, progress, "곧 끝나요")
+ *   blue  = time / in use (big minutes, progress, a card that is nearly done)
  *   green = free (the status bubble and a word only, never a large shape)
  *   red   = needs checking (the status bubble and a word only)
  * Everything else is grey. Surfaces are flat: tone, not borders or shadows.
@@ -416,9 +416,10 @@ svg {
   white-space: nowrap;
 }
 
-/* Small cards (phones) keep just "+8분". */
+/* Small cards (phones) keep just "+8분" and "18:22 완료". */
 @container (max-width: 110px) {
-  .card-extra-word {
+  .card-extra-word,
+  .card-word-optional {
     display: none;
   }
 }

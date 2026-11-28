@@ -1,4 +1,4 @@
-import { elapsedFraction, extensionLabel, isSoon, isTimed, machineLabel, statusTone, statusWord } from "@/lib/laundry/format";
+import { elapsedFraction, extensionLabel, finishTime, isSoon, isTimed, machineLabel, statusTone, statusWord } from "@/lib/laundry/format";
 import type { Machine, MachineKind } from "@/lib/laundry/types";
 import { UnlinkIcon } from "./icons";
 
@@ -12,7 +12,7 @@ interface MachineCardProps {
 /**
  * One square card: the machine number, a status bubble in the top-right corner
  * (green free, blue in use, red needs checking), the minutes left in blue while it
- * runs, and a short status word at the bottom ("02:35 종료", "곧 끝나요"). A free
+ * runs, and a short status word at the bottom ("02:35 완료 예상"; "02:35 완료" on phone-sized cards). A free
  * machine says "사용 가능" in the middle instead, where a running one shows its
  * minutes. Only a machine finishing soon is filled. Clicking a connected card opens
  * its details.
@@ -24,6 +24,7 @@ export function MachineCard({ machine, kind, onOpen }: MachineCardProps) {
   const extension = extensionLabel(machine) !== null ? machine.extendedMinutes : null;
   const tone = statusTone(machine);
   const free = machine.status === "ready";
+  const finish = machine.status === "running" ? finishTime(machine) : null;
 
   return (
     <li className="card" data-status={machine.status} data-soon={isSoon(machine) || undefined} title={label}>
@@ -57,7 +58,13 @@ export function MachineCard({ machine, kind, onOpen }: MachineCardProps) {
 
       {!free && word && (
         <span className="card-word" data-tone={tone === "problem" ? "problem" : undefined}>
-          {word}
+          {finish ? (
+            <>
+              {finish} 완료<span className="card-word-optional"> 예상</span>
+            </>
+          ) : (
+            word
+          )}
         </span>
       )}
 

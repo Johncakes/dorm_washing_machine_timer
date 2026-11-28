@@ -68,12 +68,10 @@ export function finishTime(m: Machine): string | null {
 export function statusWord(m: Machine): string | null {
   if (m.status === "unknown") return null;
 
-  if (isSoon(m)) return "곧 끝나요";
-
   if (m.status === "running") {
     const finish = finishTime(m);
 
-    return finish ? `${finish} 종료` : STATUS_LABELS.running;
+    return finish ? `${finish} 완료 예상` : STATUS_LABELS.running;
   }
 
   return STATUS_LABELS[m.status];
@@ -87,7 +85,7 @@ export function machineLabel(m: Machine, kind: MachineKind): string {
 
   const finish = finishTime(m);
 
-  if (finish) parts.push(`${finish} 종료 예정`);
+  if (finish) parts.push(`${finish} 완료 예상`);
 
   const extension = extensionLabel(m);
 
