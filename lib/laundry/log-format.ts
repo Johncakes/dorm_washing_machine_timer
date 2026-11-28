@@ -79,29 +79,64 @@ const PHASE_LABELS = new Map([
   ["wrinklePrevent", "구김 방지"],
 ]);
 
-/** One line describing a cycle event, e.g. "헹굼", "+8분 연장", "중간에 멈춤 · 23분 남음". */
-export function eventLabel(event: CycleEvent): string {
+/** How a change is coloured: blue in use, green done or free, red stopped or broken, grey otherwise. */
+export type ChangeTone = "busy" | "free" | "problem" | "plain";
+
+/** One line of the change log: what happened, a detail, and its colour. */
+export interface ChangeText {
+  label: string;
+  detail: string | null;
+  tone: ChangeTone;
+}
+
+const joined = (...parts: (string | null)[]) => parts.filter((part) => part !== null).join(" · ") || null;
+
+const lengthOf = (cycle: Cycle, at: string) => {
+  const minutes = minutesBetween(cycle.startedAt, at);
+
+  return minutes === null ? null : duration(minutes);
+};
+
+/**
+ * Describes one change in a cycle. "완료" is when the machine said it finished,
+ * "사용 가능" when it went back to ready afterwards; a cycle that ended at
+ * ready with nothing left but no finish signal says "완료" there.
+ */
+export function changeText(event: CycleEvent, cycle: Cycle): ChangeText {
   switch (event.kind) {
     case "start":
-      return "시작";
+      return {
+        label: "시작",
+        detail: joined(cycle.course === null ? null : `코스 ${cycle.course}`, cycle.startedBeforeLog ? "기록 전부터 사용 중" : null),
+        tone: "busy",
+      };
     case "pause":
-      return "일시정지";
+      return { label: "일시정지", detail: null, tone: "plain" };
     case "resume":
-      return "다시 시작";
+      return { label: "다시 시작", detail: null, tone: "busy" };
     case "extend":
-      return `+${event.minutes ?? 0}분 연장`;
+      return { label: `+${event.minutes ?? 0}분 연장`, detail: null, tone: "busy" };
     case "phase":
-      return PHASE_LABELS.get(event.phase ?? "") ?? event.phase ?? "단계 변경";
+      return { label: PHASE_LABELS.get(event.phase ?? "") ?? event.phase ?? "단계 변경", detail: null, tone: "plain" };
     case "finish":
-      return "완료 신호";
+      return { label: "완료", detail: lengthOf(cycle, event.at), tone: "free" };
     case "stop":
-      return event.minutes === null ? "중간에 멈춤" : `중간에 멈춤 · ${event.minutes}분 남음`;
+      return {
+        label: "중간 정지",
+        detail: joined(
+          event.minutes === null ? null : `${event.minutes}분 남음`,
+          cycle.progress === null ? null : `${cycle.progress}% 진행`,
+        ),
+        tone: "problem",
+      };
     case "end":
-      return "대기 상태로 돌아감";
+      return cycle.finishedAt === null
+        ? { label: "완료", detail: lengthOf(cycle, event.at), tone: "free" }
+        : { label: "사용 가능", detail: null, tone: "plain" };
     case "offline":
-      return "오프라인";
+      return { label: "오프라인", detail: null, tone: "problem" };
     case "online":
-      return "다시 온라인";
+      return { label: "다시 온라인", detail: null, tone: "plain" };
   }
 }
 
@@ -126,12 +161,36 @@ export function machineUse(cycles: readonly Cycle[], machine: { kind: string; id
   };
 }
 
-/** A cycle or an outage, merged into one newest-first list. */
-export type LogEntry = { type: "cycle"; at: string; cycle: Cycle } | { type: "outage"; at: string; outage: Outage };
+/** One line of the change log: a change in a cycle, or a stretch with no data. */
+export type LogEntry = { type: "change"; at: string; cycle: Cycle; event: CycleEvent } | { type: "gap"; at: string; outage: Outage };
 
+/** Every change of every given cycle and every gap, newest first. */
 export function logEntries(cycles: readonly Cycle[], outages: readonly Outage[]): LogEntry[] {
   return [
-    ...cycles.map((cycle): LogEntry => ({ type: "cycle", at: cycle.startedAt, cycle })),
-    ...outages.map((outage): LogEntry => ({ type: "outage", at: outage.startedAt, outage })),
-  ].sort((a, b) => b.at.localeCompare(a.at));
+    ...cycles.flatMap((cycle) => cycle.events.map((event): LogEntry => ({ type: "change", at: event.at, cycle, event }))),
+    ...outages.map((outage): LogEntry => ({ type: "gap", at: outage.startedAt, outage })),
+  ]
+    .map((entry, order) => ({ entry, order }))
+    .sort((a, b) => b.entry.at.localeCompare(a.entry.at) || b.order - a.order)
+    .map(({ entry }) => entry);
+}
+
+/** "11월 28일 (토)" in Korea time. */
+export function dayLabel(iso: string): string {
+  return new Date(iso).toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul", month: "long", day: "numeric", weekday: "short" });
+}
+
+/** Entries grouped by Korea-time day, keeping their order. */
+export function byDay(entries: readonly LogEntry[]): { day: string; entries: LogEntry[] }[] {
+  const days: { day: string; entries: LogEntry[] }[] = [];
+
+  for (const entry of entries) {
+    const day = dayLabel(entry.at);
+    const last = days.at(-1);
+
+    if (last?.day === day) last.entries.push(entry);
+    else days.push({ day, entries: [entry] });
+  }
+
+  return days;
 }

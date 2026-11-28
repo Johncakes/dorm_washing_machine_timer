@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { dateTime, duration, eventLabel, logEntries, machineUse, minutesBetween, timeOnly } from "@/lib/laundry/log-format";
-import type { Cycle, Outage } from "@/lib/laundry/types";
+import { byDay, changeText, dateTime, duration, logEntries, machineUse, minutesBetween, timeOnly } from "@/lib/laundry/log-format";
+import type { Cycle, CycleEvent, Outage } from "@/lib/laundry/types";
 
 describe("log formatting", () => {
   it("shows Korea time", () => {
@@ -16,35 +16,90 @@ describe("log formatting", () => {
     expect(duration(60)).toBe("1시간");
     expect(duration(66)).toBe("1시간 6분");
   });
+});
 
-  it("describes events", () => {
-    const event = (kind: Parameters<typeof eventLabel>[0]["kind"], phase: string | null = null, minutes: number | null = null) =>
-      eventLabel({ at: "", kind, phase, minutes });
+const AT = (minute: number) => new Date(Date.UTC(2026, 10, 28, 7, minute)).toISOString();
 
-    expect(event("extend", null, 8)).toBe("+8분 연장");
-    expect(event("stop", null, 23)).toBe("중간에 멈춤 · 23분 남음");
-    expect(event("phase", "rinse")).toBe("헹굼");
-    expect(event("phase", "somethingNew")).toBe("somethingNew");
+const ev = (minute: number, kind: CycleEvent["kind"], extra: Partial<CycleEvent> = {}): CycleEvent => ({
+  at: AT(minute),
+  kind,
+  phase: null,
+  minutes: null,
+  ...extra,
+});
+
+const washer = (events: CycleEvent[], extra: Partial<Cycle> = {}): Cycle => ({
+  kind: "washer",
+  id: 4,
+  startedAt: AT(0),
+  startedBeforeLog: false,
+  endedAt: null,
+  finishedAt: null,
+  outcome: "running",
+  course: "69",
+  extendedMinutes: 0,
+  progress: null,
+  events,
+  ...extra,
+});
+
+describe("changeText", () => {
+  const text = (event: CycleEvent, cycle = washer([event])) => changeText(event, cycle);
+
+  it("says what changed, with a detail where it helps", () => {
+    expect(text(ev(0, "start"))).toEqual({ label: "시작", detail: "코스 69", tone: "busy" });
+    expect(text(ev(0, "start"), washer([], { course: null, startedBeforeLog: true }))).toMatchObject({ detail: "기록 전부터 사용 중" });
+    expect(text(ev(10, "extend", { minutes: 8 }))).toEqual({ label: "+8분 연장", detail: null, tone: "busy" });
+    expect(text(ev(20, "phase", { phase: "rinse" }))).toMatchObject({ label: "헹굼", tone: "plain" });
+    expect(text(ev(20, "phase", { phase: "somethingNew" })).label).toBe("somethingNew");
+    expect(text(ev(30, "stop", { minutes: 23 }), washer([], { progress: 40 }))).toEqual({
+      label: "중간 정지",
+      detail: "23분 남음 · 40% 진행",
+      tone: "problem",
+    });
   });
 
-  it("merges cycles and outages newest first", () => {
-    const cycle: Cycle = {
-      kind: "washer",
-      id: 1,
-      startedAt: "2026-11-28T05:00:00Z",
-      startedBeforeLog: false,
-      endedAt: null,
-      finishedAt: null,
-      outcome: "running",
-      course: null,
-      extendedMinutes: 0,
-      progress: null,
-      events: [],
-    };
+  it("says 완료 when it finished and 사용 가능 when it went back to ready", () => {
+    const finished = washer([], { finishedAt: AT(81) });
 
-    const outage: Outage = { startedAt: "2026-11-28T06:00:00Z", endedAt: null, reason: "no_token" };
+    expect(text(ev(81, "finish"), finished)).toEqual({ label: "완료", detail: "1시간 21분", tone: "free" });
+    expect(text(ev(82, "end"), finished)).toEqual({ label: "사용 가능", detail: null, tone: "plain" });
 
-    expect(logEntries([cycle], [outage]).map((entry) => entry.type)).toEqual(["outage", "cycle"]);
+    // Ended at ready with nothing left but no finish signal: that line is the 완료.
+    expect(text(ev(45, "end"))).toEqual({ label: "완료", detail: "45분", tone: "free" });
+  });
+});
+
+describe("logEntries", () => {
+  it("lists every change and gap newest first", () => {
+    const cycle = washer([ev(0, "start"), ev(10, "extend", { minutes: 8 }), ev(20, "phase", { phase: "rinse" })]);
+    const outage: Outage = { startedAt: AT(15), endedAt: AT(16), reason: "rate_limited" };
+
+    expect(logEntries([cycle], [outage]).map((entry) => (entry.type === "gap" ? "gap" : entry.event.kind))).toEqual([
+      "phase",
+      "gap",
+      "extend",
+      "start",
+    ]);
+  });
+
+  it("keeps later events first when they share a time", () => {
+    const cycle = washer([ev(0, "start"), ev(0, "phase", { phase: "wash" })]);
+
+    expect(logEntries([cycle], []).map((entry) => (entry.type === "change" ? entry.event.kind : ""))).toEqual(["phase", "start"]);
+  });
+
+  it("groups lines by Korea-time day", () => {
+    const late = washer([ev(0, "start")], { startedAt: "2026-11-28T14:50:00Z" });
+    late.events = [
+      { at: "2026-11-28T14:50:00Z", kind: "start", phase: null, minutes: null },
+      { at: "2026-11-28T15:10:00Z", kind: "finish", phase: null, minutes: null },
+    ];
+
+    expect(byDay(logEntries([late], [])).map((day) => [day.day, day.entries.length])).toEqual([
+      ["11월 29일 (일)", 1],
+      ["11월 28일 (토)", 1],
+    ]);
   });
 });
 

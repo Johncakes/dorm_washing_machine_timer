@@ -718,36 +718,39 @@ svg {
 
 .log {
   display: grid;
+  gap: 16px;
 }
 
-.log-row {
+.log-day-title {
+  margin: 0 0 4px;
+  padding: 0 4px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.log-lines {
+  display: grid;
+}
+
+/* One change per line: time, machine, what happened, detail. */
+.log-line {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  align-items: baseline;
+  column-gap: 12px;
+  padding: 9px 4px;
   border-top: 1px solid var(--line);
   font-size: 14px;
-}
-
-.log-row summary,
-.log-gap {
-  display: grid;
-  grid-template-columns: 152px 76px 76px 1fr;
-  align-items: center;
-  gap: 8px;
-  padding: 12px 4px;
   font-variant-numeric: tabular-nums;
 }
 
-/* With the machine named on each row (the all-logs list). */
-.log[data-machine] .log-row summary,
-.log[data-machine] .log-gap {
-  grid-template-columns: 112px 152px 76px 76px 1fr;
+.log[data-machine] .log-line {
+  grid-template-columns: 48px 112px minmax(0, 1fr);
 }
 
-.log-row summary {
-  cursor: pointer;
-  list-style: none;
-}
-
-.log-row summary::-webkit-details-marker {
-  display: none;
+.log-line time {
+  color: var(--muted);
 }
 
 .log-machine {
@@ -761,77 +764,44 @@ svg {
   color: var(--muted);
 }
 
-.log-time {
-  color: var(--sub);
+.log-label {
+  font-weight: 700;
 }
 
-.log-length {
+/* What happened, with its detail beside it (wrapping under it when narrow). */
+.log-what {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  min-width: 0;
+}
+
+.log-detail {
+  font-size: 12px;
   color: var(--muted);
 }
 
-.log-outcome {
-  justify-self: start;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: var(--bg);
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--sub);
-}
-
-.log-outcome[data-outcome="running"] {
-  background: var(--blue-soft);
+.log-line[data-tone="busy"] .log-label {
   color: var(--blue);
 }
 
-.log-outcome[data-outcome="completed"] {
+.log-line[data-tone="free"] .log-label {
   color: var(--green);
 }
 
-.log-outcome[data-outcome="stopped"],
-.log-outcome[data-outcome="gap"] {
+.log-line[data-tone="problem"] .log-label {
   color: var(--red);
 }
 
-.log-extra {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 10px;
-  font-size: 12px;
-  color: var(--muted);
-}
-
-.log-gap {
-  color: var(--muted);
-}
-
-.log-gap .log-machine {
+.log-line[data-tone="plain"] .log-label {
   font-weight: 600;
-}
-
-.events {
-  display: grid;
-  gap: 6px;
-  margin: 0 0 12px 12px;
-  font-size: 13px;
   color: var(--sub);
 }
 
-.events li {
-  display: flex;
-  gap: 10px;
-}
-
-.events time {
-  min-width: 40px;
+.log-line[data-tone="gap"] .log-label {
+  font-weight: 600;
   color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.events [data-kind="extend"],
-.events [data-kind="stop"] {
-  font-weight: 700;
-  color: var(--ink);
 }
 
 @media (max-width: 640px) {
@@ -839,37 +809,12 @@ svg {
     padding: 14px 16px 28px;
   }
 
-  .log-row summary,
-  .log-gap,
-  .log[data-machine] .log-row summary,
-  .log[data-machine] .log-gap {
-    grid-template-columns: 1fr auto;
-    gap: 2px 8px;
+  .log[data-machine] .log-line {
+    grid-template-columns: 44px minmax(0, 1fr);
   }
 
-  .log-machine,
-  .log-time {
-    grid-column: 1;
-  }
-
-  .log-length {
+  .log[data-machine] .log-what {
     grid-column: 2;
-    grid-row: 2;
-    justify-self: end;
-  }
-
-  .log-outcome {
-    grid-column: 2;
-    grid-row: 1;
-    justify-self: end;
-  }
-
-  .log-extra {
-    grid-column: 1 / -1;
-  }
-
-  .events {
-    margin-left: 4px;
   }
 }
 
