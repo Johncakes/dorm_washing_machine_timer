@@ -3,8 +3,8 @@
 /*
  * Colour roles are fixed:
  *   blue  = time / in use (big minutes, progress, "곧 끝나요")
- *   green = free (a dot and a word only, never a large shape)
- *   red   = needs checking (a dot and a word only)
+ *   green = free (the status bubble and a word only, never a large shape)
+ *   red   = needs checking (the status bubble and a word only)
  * Everything else is grey. Surfaces are flat: tone, not borders or shadows.
  */
 
@@ -375,11 +375,40 @@ svg {
   color: var(--sub);
 }
 
-/* "+8분 추가": the cycle gained time. Small, top right, in the time colour. */
-.card-extra {
+/* Top-right corner: "+8분 추가" when the cycle gained time, then the status bubble. */
+.card-corner {
   position: absolute;
   top: 9cqi;
   right: 9cqi;
+  display: flex;
+  align-items: center;
+  gap: max(4px, 4cqi);
+}
+
+/* Green free, blue in use (running or paused), red needs checking. */
+.card-bubble {
+  flex-shrink: 0;
+  width: max(8px, 8cqi);
+  height: max(8px, 8cqi);
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 0 max(2px, 2.5cqi) color-mix(in srgb, currentColor 18%, transparent);
+}
+
+.card-bubble[data-tone="free"] {
+  color: var(--green);
+}
+
+.card-bubble[data-tone="busy"] {
+  color: var(--blue);
+}
+
+.card-bubble[data-tone="problem"] {
+  color: var(--red);
+}
+
+/* "+8분 추가": the cycle gained time. Small, in the time colour. */
+.card-extra {
   font-size: max(10px, 10cqi);
   font-weight: 700;
   line-height: 1.2;
@@ -435,23 +464,14 @@ svg {
   overflow: hidden;
 }
 
-.card-dot {
-  flex-shrink: 0;
-  width: max(5px, 5cqi);
-  height: max(5px, 5cqi);
-  border-radius: 50%;
-  background: currentColor;
-}
-
 /* Free: "사용 가능" in the middle, where a running card shows its minutes. Green
-   stays a dot and a word, never a large shape. */
+   stays a bubble and a word, never a large shape. */
 .card-free {
   position: absolute;
   inset: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: max(4px, 4cqi);
   font-size: max(11px, 14cqi);
   font-weight: 700;
   line-height: 1;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extensionLabel, statusWord, tokenWarning } from "@/lib/laundry/format";
+import { extensionLabel, statusTone, statusWord, tokenWarning } from "@/lib/laundry/format";
 
 const CHECKED = "2026-11-28T05:00:00Z"; // 14:00 in Korea
 
@@ -33,5 +33,17 @@ describe("extensionLabel", () => {
     expect(extensionLabel({ id: 1, status: "paused", extendedMinutes: 8 })).toBe("+8분 추가");
     expect(extensionLabel({ id: 1, status: "running", remaining: 30, extendedMinutes: 0 })).toBeNull();
     expect(extensionLabel({ id: 1, status: "ready", extendedMinutes: 8 })).toBeNull();
+  });
+});
+
+describe("statusTone", () => {
+  it("is green when free, blue in use, red when it needs checking, and absent when unconnected", () => {
+    expect(statusTone({ id: 1, status: "ready" })).toBe("free");
+    expect(statusTone({ id: 1, status: "running" })).toBe("busy");
+    expect(statusTone({ id: 1, status: "paused" })).toBe("busy");
+    expect(statusTone({ id: 1, status: "offline" })).toBe("problem");
+    expect(statusTone({ id: 1, status: "unavailable" })).toBe("problem");
+    expect(statusTone({ id: 1, status: "error" })).toBe("problem");
+    expect(statusTone({ id: 1, status: "unknown" })).toBeNull();
   });
 });

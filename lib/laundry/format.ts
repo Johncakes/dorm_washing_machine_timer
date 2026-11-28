@@ -25,6 +25,17 @@ export const isSoon = (m: Machine) => m.status === "running" && isTimed(m) && m.
 
 export const isProblem = (m: Machine) => m.status === "offline" || m.status === "unavailable" || m.status === "error";
 
+/** The status bubble's colour: free (green), busy (blue, running or paused), or problem (red). None for unconnected. */
+export type StatusTone = "free" | "busy" | "problem";
+
+export function statusTone(m: Machine): StatusTone | null {
+  if (m.status === "ready") return "free";
+
+  if (m.status === "running" || m.status === "paused") return "busy";
+
+  return isProblem(m) ? "problem" : null;
+}
+
 /** Elapsed share of the cycle (0–1) from the reported progress, or null if unknown. */
 export function elapsedFraction(m: Machine): number | null {
   if (m.progress == null || !Number.isFinite(m.progress)) return null;
