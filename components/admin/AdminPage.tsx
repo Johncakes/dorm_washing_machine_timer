@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { adminApi } from "@/lib/laundry/api-client";
 import { Brand } from "../Brand";
+import { ThemeToggle } from "../ThemeToggle";
 import { AdminConsole } from "./AdminConsole";
 import { LoginForm } from "./LoginForm";
 
@@ -31,9 +32,12 @@ export function AdminPage() {
     <main className="admin">
       <header className="bar">
         <Brand />
-        <Link className="text-link" href="/">
-          대시보드
-        </Link>
+        <div className="bar-actions">
+          <Link className="text-link" href="/">
+            대시보드
+          </Link>
+          <ThemeToggle />
+        </div>
       </header>
 
       {view === "signedOut" && <LoginForm onSignedIn={() => setView("signedIn")} />}

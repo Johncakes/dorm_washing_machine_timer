@@ -9,6 +9,7 @@ import { AREAS, LIVE_AREA, ROW_KINDS, unconnectedMachines, withLiveMachines } fr
 import { Brand } from "./Brand";
 import { MachineCard } from "./MachineCard";
 import { MachineDetail } from "./MachineDetail";
+import { ThemeToggle } from "./ThemeToggle";
 import type { MachineKind } from "@/lib/laundry/types";
 
 /** One screen: each area answers "what's free?" first, then shows every machine. */
@@ -27,15 +28,18 @@ export function LaundryDashboard() {
     <main className="board">
       <header className="bar">
         <Brand />
-        <Link
-          className="status"
-          href="/admin"
-          data-state={board.live ? "live" : "offline"}
-          aria-label={`${board.live ? "Live" : "Offline"}, 관리자 페이지`}
-        >
-          <span className="status-dot" aria-hidden="true" />
-          {board.live ? "Live" : "Offline"}
-        </Link>
+        <div className="bar-actions">
+          <ThemeToggle />
+          <Link
+            className="status"
+            href="/admin"
+            data-state={board.live ? "live" : "offline"}
+            aria-label={`${board.live ? "Live" : "Offline"}, 관리자 페이지`}
+          >
+            <span className="status-dot" aria-hidden="true" />
+            {board.live ? "Live" : "Offline"}
+          </Link>
+        </div>
       </header>
 
       {warning && (

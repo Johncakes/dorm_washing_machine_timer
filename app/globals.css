@@ -190,6 +190,35 @@ svg {
   text-overflow: ellipsis;
 }
 
+.bar-actions {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Light / dark switch: a round button beside the Live pill. */
+.theme-toggle {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--sub);
+}
+
+.theme-toggle svg {
+  width: 17px;
+  height: 17px;
+}
+
+.theme-toggle:hover {
+  color: var(--ink);
+}
+
 /* Live / Offline pill. On the dashboard it is also the link to the admin page. */
 /* The 경기도 symbol, about the height of the title's capitals. */
 .brand-mark {
