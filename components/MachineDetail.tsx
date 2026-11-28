@@ -106,7 +106,7 @@ interface ConnectionNoteProps {
   machine: Machine;
 }
 
-/** Why a machine has no live reading, and that its earlier uses are still below. */
+/** Why a disconnected machine has no live reading, and that its earlier uses are still below. */
 function ConnectionNote({ machine }: ConnectionNoteProps) {
   if (machine.status === "disconnected")
     return (
@@ -116,9 +116,6 @@ function ConnectionNote({ machine }: ConnectionNoteProps) {
         있어요.
       </p>
     );
-
-  if (machine.status === "unknown")
-    return <p className="detail-note">SmartThings에 연결되지 않은 기기예요. 기록이 있으면 아래에 보여요.</p>;
 
   return null;
 }
