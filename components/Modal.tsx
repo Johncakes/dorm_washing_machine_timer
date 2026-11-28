@@ -54,6 +54,7 @@ export function Modal({ open, onClose, id, labelledBy, children }: ModalProps) {
   };
 
   return (
+    // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- Esc already closes a modal dialog; the click only adds closing on the backdrop.
     <dialog ref={ref} id={id} aria-labelledby={labelledBy} onClose={handleClose} onClick={handleClick}>
       {children}
     </dialog>

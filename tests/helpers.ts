@@ -76,7 +76,13 @@ export const runningDryer: RawWasherStatus = {
 
 export function apiRequest(
   path: string,
-  { method = "GET", body, cookie, origin = ORIGIN, base = ORIGIN }: {
+  {
+    method = "GET",
+    body,
+    cookie,
+    origin = ORIGIN,
+    base = ORIGIN,
+  }: {
     method?: "GET" | "POST";
     body?: unknown;
     cookie?: string;

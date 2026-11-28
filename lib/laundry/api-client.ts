@@ -3,12 +3,7 @@
  * against the shared schemas, and calls never throw: they return a result.
  */
 import type { z } from "zod";
-import {
-  ApiErrorSchema,
-  DisconnectResponseSchema,
-  SessionResponseSchema,
-  StatusResponseSchema,
-} from "./schemas";
+import { ApiErrorSchema, DisconnectResponseSchema, SessionResponseSchema, StatusResponseSchema } from "./schemas";
 import type { ApiError, ConnectRequest, DisconnectRequest } from "./types";
 
 const TIMEOUT_MS = 18_000;

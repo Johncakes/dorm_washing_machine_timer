@@ -31,20 +31,21 @@ npm run dev                    # http://localhost:3000
 
 - `.env.local`이 없으면 임시 키를 사용하므로 서버를 재시작하면 다시 연결해야 합니다.
 - 운영 빌드: `npm run build && npm start`
-- 검사: `npm test`, `npm run lint`, `npm run typecheck`
+- 검사: `npm test`, `npm run lint` (oxlint), `npm run format:check` (oxfmt), `npm run typecheck` (TypeScript 7)
+- 서식 맞추기: `npm run format`
 
 ## 주요 파일
 
-| 경로 | 역할 |
-| --- | --- |
-| `app/page.tsx`, `app/layout.tsx`, `app/globals.css` | 페이지와 스타일 |
-| `app/api/laundry/*/route.ts` | `connect`·`session`·`status`·`disconnect` API |
-| `components/` | 대시보드 UI 컴포넌트 (`LaundryDashboard`가 최상위) |
-| `hooks/useLiveConnection.ts` | 세션 복원, 10초 조회, 오류 시 대기, 연결·해제 |
-| `lib/laundry/` | 브라우저·서버 공용 타입, 표시 문구, API 클라이언트 |
-| `lib/server/` | 삼성 API 조회·상태 정규화(`smartthings`), 암호화 세션(`session`), 캐시, 요청 검사(`guard`) |
-| `tests/` | Vitest 테스트 (모의 삼성 응답 사용) |
-| `LIVE-CONNECTION.md` | 연결 구조 및 운영상 제약 |
+| 경로                                                | 역할                                                                                       |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `app/page.tsx`, `app/layout.tsx`, `app/globals.css` | 페이지와 스타일                                                                            |
+| `app/api/laundry/*/route.ts`                        | `connect`·`session`·`status`·`disconnect` API                                              |
+| `components/`                                       | 대시보드 UI 컴포넌트 (`LaundryDashboard`가 최상위)                                         |
+| `hooks/useLiveConnection.ts`                        | 세션 복원, 10초 조회, 오류 시 대기, 연결·해제                                              |
+| `lib/laundry/`                                      | 브라우저·서버 공용 타입, 표시 문구, API 클라이언트                                         |
+| `lib/server/`                                       | 삼성 API 조회·상태 정규화(`smartthings`), 암호화 세션(`session`), 캐시, 요청 검사(`guard`) |
+| `tests/`                                            | Vitest 테스트 (모의 삼성 응답 사용)                                                        |
+| `LIVE-CONNECTION.md`                                | 연결 구조 및 운영상 제약                                                                   |
 
 ## 보안 및 주의할 점
 
