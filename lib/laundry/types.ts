@@ -15,6 +15,11 @@ import type {
   MachineStatusSchema,
   OutageSchema,
   PollerStatusSchema,
+  PushConfigResponseSchema,
+  PushMachineSchema,
+  PushRequestSchema,
+  PushStateResponseSchema,
+  PushSubscriptionSchema,
   TokenRequestSchema,
 } from "./schemas";
 
@@ -74,5 +79,15 @@ export type PollerStatus = z.infer<typeof PollerStatusSchema>;
 export type AdminLogResponse = z.infer<typeof AdminLogResponseSchema>;
 
 export type MachineHistoryResponse = z.infer<typeof MachineHistoryResponseSchema>;
+
+export type PushSubscriptionJson = z.infer<typeof PushSubscriptionSchema>;
+
+export type PushMachine = z.infer<typeof PushMachineSchema>;
+
+export type PushRequest = z.infer<typeof PushRequestSchema>;
+
+export type PushStateResponse = z.infer<typeof PushStateResponseSchema>;
+
+export type PushConfigResponse = z.infer<typeof PushConfigResponseSchema>;
 
 export const POLL_INTERVAL_MS = 10_000;

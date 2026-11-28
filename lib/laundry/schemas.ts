@@ -31,6 +31,9 @@ export const API_ERROR_CODES = [
   "PLAN_REQUIRED",
   "RATE_LIMIT",
   "UPSTREAM_UNAVAILABLE",
+  "PUSH_UNAVAILABLE",
+  "PUSH_BAD_SUBSCRIPTION",
+  "PUSH_NOT_RUNNING",
   // Client-side only
   "NETWORK",
   "BAD_RESPONSE",
@@ -166,4 +169,41 @@ export const AdminLogResponseSchema = z.object({
   outages: z.array(OutageSchema),
   /** The log covers cycles that started at or after this time, plus any still running. */
   since: z.string(),
+});
+
+// --- Push notifications -------------------------------------------------------
+
+/** A browser's `PushSubscription.toJSON()`, as much of it as the server needs. */
+export const PushSubscriptionSchema = z.object({
+  endpoint: z.url({ protocol: /^https$/ }).max(2048),
+  keys: z.object({
+    p256dh: z.string().min(1).max(200),
+    auth: z.string().min(1).max(100),
+  }),
+});
+
+export const PushMachineSchema = z.object({
+  kind: MachineKindSchema,
+  id: z.number().int().min(1).max(99),
+});
+
+/**
+ * `POST /api/laundry/push`: "subscribe" asks for one notification when that machine
+ * next finishes, "cancel" takes it back, "list" only reads. Every action answers
+ * with the machines this browser is waiting on.
+ */
+export const PushRequestSchema = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("subscribe"), subscription: PushSubscriptionSchema, machine: PushMachineSchema }),
+  z.object({ action: z.literal("cancel"), endpoint: PushSubscriptionSchema.shape.endpoint, machine: PushMachineSchema }),
+  z.object({ action: z.literal("list"), endpoint: PushSubscriptionSchema.shape.endpoint }),
+]);
+
+export const PushStateResponseSchema = z.object({
+  /** Machines this browser gets a notification for when they finish. */
+  waiting: z.array(PushMachineSchema),
+});
+
+/** `GET /api/laundry/push`: the server's VAPID public key, or null when push isn't set up. */
+export const PushConfigResponseSchema = z.object({
+  publicKey: z.string().nullable(),
 });

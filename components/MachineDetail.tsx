@@ -1,12 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import type { PushAlerts } from "@/hooks/usePushAlerts";
 import { laundryApi } from "@/lib/laundry/api-client";
+import { machineKey, pushHint } from "@/lib/laundry/push";
 import { KIND_LABELS, STATUS_LABELS, clockTime, doorLabel, doorNote, finishTime, isTimed, statusTone } from "@/lib/laundry/format";
 import type { AreaName } from "@/lib/laundry/machines";
 import { OUTCOME_LABELS, changeText, dateTime, duration, minutesBetween, splitUses, timeOnly } from "@/lib/laundry/log-format";
 import type { Cycle, Machine, MachineKind } from "@/lib/laundry/types";
-import { CloseIcon } from "./icons";
+import { BellIcon, CloseIcon } from "./icons";
 import { Modal } from "./Modal";
 
 interface MachineDetailProps {
@@ -14,6 +16,8 @@ interface MachineDetailProps {
   machine: Machine | null;
   area: AreaName;
   kind: MachineKind;
+  /** This browser's "finished" notifications; null where they can't be set (unconnected areas). */
+  alerts: PushAlerts | null;
   onClose: () => void;
 }
 
@@ -23,7 +27,7 @@ type History = { state: "loading" } | { state: "ready"; cycles: Cycle[] } | { st
  * A machine's details: how many minutes are left and when it ends, when the
  * current use started and what it has done so far, and the use before it.
  */
-export function MachineDetail({ machine, area, kind, onClose }: MachineDetailProps) {
+export function MachineDetail({ machine, area, kind, alerts, onClose }: MachineDetailProps) {
   const [history, setHistory] = useState<History>({ state: "loading" });
   const open = machine !== null;
   const id = machine?.id ?? 0;
@@ -79,6 +83,8 @@ export function MachineDetail({ machine, area, kind, onClose }: MachineDetailPro
           <DoorSection machine={machine} kind={kind} />
 
           <NowSection machine={machine} current={uses.current} />
+
+          {alerts && <AlertSection machine={machine} kind={kind} alerts={alerts} />}
 
           {history.state === "loading" && <p className="detail-note">기록을 불러오는 중…</p>}
           {history.state === "error" && <p className="detail-note">기록을 불러오지 못했어요.</p>}
@@ -196,6 +202,50 @@ function NowSection({ machine, current }: NowSectionProps) {
       </dl>
 
       {current && <Timeline cycle={current} />}
+    </section>
+  );
+}
+
+interface AlertSectionProps {
+  machine: Machine;
+  kind: MachineKind;
+  alerts: PushAlerts;
+}
+
+/**
+ * "끝나면 알림": one push notification when this machine finishes. Offered while
+ * it runs or is paused; a request already made can be cancelled at any time.
+ */
+function AlertSection({ machine, kind, alerts }: AlertSectionProps) {
+  const waiting = alerts.waiting.has(machineKey({ kind, id: machine.id }));
+  const going = machine.status === "running" || machine.status === "paused";
+  const hint = pushHint(alerts.support, waiting, machine.status);
+  const canToggle = alerts.support === "supported" && (going || waiting);
+
+  if (!hint && !canToggle) return null;
+
+  return (
+    <section className="detail-section detail-alert" aria-labelledby="detail-alert">
+      <h3 id="detail-alert">알림</h3>
+      {canToggle && (
+        <button
+          type="button"
+          className="alert-button"
+          data-on={waiting || undefined}
+          aria-pressed={waiting}
+          disabled={alerts.busy}
+          onClick={() => void alerts.toggle({ kind, id: machine.id })}
+        >
+          <BellIcon />
+          {waiting ? "알림 취소" : "이 기기 끝나면 알림"}
+        </button>
+      )}
+      {hint && <p className="detail-note">{hint}</p>}
+      {alerts.error && (
+        <p className="detail-note detail-warning" role="alert">
+          {alerts.error}
+        </p>
+      )}
     </section>
   );
 }

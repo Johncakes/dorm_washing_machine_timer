@@ -3,8 +3,10 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useLiveBoard } from "@/hooks/useLiveBoard";
+import { usePushAlerts } from "@/hooks/usePushAlerts";
 import { useNow } from "@/hooks/useNow";
 import { KIND_LABELS, tokenWarning } from "@/lib/laundry/format";
+import { machineKey } from "@/lib/laundry/push";
 import { type AreaName, AREAS, LIVE_AREA, ROW_KINDS, unconnectedMachines, withLiveMachines } from "@/lib/laundry/machines";
 import { Brand } from "./Brand";
 import { MachineCard } from "./MachineCard";
@@ -16,6 +18,7 @@ import type { MachineKind } from "@/lib/laundry/types";
 /** One screen: each area answers "what's free?" first, then shows every machine. */
 export function LaundryDashboard() {
   const board = useLiveBoard();
+  const alerts = usePushAlerts();
   // Re-render every time on the page when 12/24-hour is switched.
   const hourCycle = useHourCycle();
   const now = useNow(30_000);
@@ -74,6 +77,7 @@ export function LaundryDashboard() {
                         key={machine.id}
                         machine={machine}
                         kind={kind}
+                        alert={area.name === LIVE_AREA && alerts.waiting.has(machineKey({ kind, id: machine.id }))}
                         onOpen={() => setSelected({ area: area.name, kind, id: machine.id })}
                       />
                     ))}
@@ -89,6 +93,7 @@ export function LaundryDashboard() {
         machine={detail}
         area={selected?.area ?? LIVE_AREA}
         kind={selected?.kind ?? "washer"}
+        alerts={selected?.area === LIVE_AREA ? alerts : null}
         onClose={() => setSelected(null)}
       />
     </main>

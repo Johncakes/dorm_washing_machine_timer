@@ -14,6 +14,8 @@ import { z } from "zod";
  *   so the log can say "no data from X to Y" instead of leaving a silent gap.
  * - `machines` maps Samsung device IDs to the number shown on the dashboard.
  * - `meta` holds small server values: the encrypted token and the last good poll time.
+ * - `push_subscriptions` lists browsers waiting for one notification when a machine
+ *   finishes. A row is removed once its notification goes out.
  */
 const MIGRATIONS = [
   `
@@ -60,6 +62,19 @@ const MIGRATIONS = [
     key         TEXT PRIMARY KEY,
     value       TEXT NOT NULL
   ) WITHOUT ROWID;
+  `,
+  `
+  CREATE TABLE push_subscriptions (
+    endpoint    TEXT NOT NULL,
+    kind        TEXT NOT NULL CHECK (kind IN ('washer', 'dryer')),
+    number      INTEGER NOT NULL,
+    p256dh      TEXT NOT NULL,
+    auth        TEXT NOT NULL,
+    created_at  TEXT NOT NULL,
+    PRIMARY KEY (endpoint, kind, number)
+  ) WITHOUT ROWID;
+
+  CREATE INDEX push_subscriptions_by_machine ON push_subscriptions (kind, number);
   `,
 ];
 

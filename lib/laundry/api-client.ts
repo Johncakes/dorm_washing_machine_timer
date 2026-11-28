@@ -10,9 +10,11 @@ import {
   LiveResponseSchema,
   MachineHistoryResponseSchema,
   PollerStatusSchema,
+  PushConfigResponseSchema,
+  PushStateResponseSchema,
 } from "./schemas";
 import type { AreaName } from "./machines";
-import type { ApiError, LoginRequest, MachineKind, TokenRequest } from "./types";
+import type { ApiError, LoginRequest, MachineKind, PushRequest, TokenRequest } from "./types";
 
 const TIMEOUT_MS = 18_000;
 
@@ -56,7 +58,7 @@ async function request<S extends z.ZodType>(path: string, schema: S, init: Reque
   return body.success ? { ok: true, data: body.data } : { ok: false, error: BAD_RESPONSE };
 }
 
-const postJson = (payload: LoginRequest | TokenRequest | Record<string, never>): RequestInit => ({
+const postJson = (payload: LoginRequest | TokenRequest | PushRequest | Record<string, never>): RequestInit => ({
   method: "POST",
   headers: { "Content-Type": "application/json" },
   body: JSON.stringify(payload),
@@ -66,6 +68,11 @@ export const laundryApi = {
   live: () => request("laundry/live", LiveResponseSchema),
   history: (area: AreaName, kind: MachineKind, id: number) =>
     request(`laundry/history?${new URLSearchParams({ area, kind, id: String(id) })}`, MachineHistoryResponseSchema),
+};
+
+export const pushApi = {
+  config: () => request("laundry/push", PushConfigResponseSchema),
+  send: (body: PushRequest) => request("laundry/push", PushStateResponseSchema, postJson(body)),
 };
 
 export const adminApi = {

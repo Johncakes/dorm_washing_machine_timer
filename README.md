@@ -37,6 +37,38 @@ npm run dev                    # http://localhost:3000
 - 검사: `npm test`, `npm run lint` (oxlint), `npm run format:check` (oxfmt), `npm run typecheck` (TypeScript 7)
 - 서식 맞추기: `npm run format`
 
+## 완료 알림 (Web Push)
+
+작동 중인 기기의 자세히 보기 창에서 **이 기기 끝나면 알림**을 누르면, 그 기기가 끝나 대기 상태가 될 때 알림이 한 번 옵니다. 알림을 신청한 기기 카드에는 종 모양이 표시되고, 같은 버튼으로 취소할 수 있습니다. 신청은 기록 DB(`push_subscriptions`)에 저장되어 서버를 재시작해도 남고, 알림을 보낸 뒤나 24시간이 지나면 지워집니다. 로그인은 필요 없습니다.
+
+### 설정
+
+```sh
+npm run gen-vapid >> .env.local   # VAPID 키 한 쌍 생성 (최초 1회)
+```
+
+| 변수                        | 설명                                                                                                                              |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `LAUNDRY_VAPID_PUBLIC_KEY`  | 공개 키. 브라우저가 구독할 때 사용합니다.                                                                                         |
+| `LAUNDRY_VAPID_PRIVATE_KEY` | 개인 키. **절대 커밋하지 마세요.** 키를 바꾸면 기존 신청은 모두 무효가 됩니다.                                                    |
+| `LAUNDRY_VAPID_SUBJECT`     | 푸시 서비스가 연락할 주소(`mailto:you@example.com` 또는 `https://사이트`). 비우면 `https://` + `LAUNDRY_ALLOWED_HOSTS`의 첫 주소. |
+
+키가 없거나 형식이 맞지 않으면 알림 기능은 꺼지고 버튼도 나타나지 않습니다. 키를 바꾼 뒤에는 서버를 재시작하세요.
+
+### HTTPS 배포 (Linux)
+
+휴대폰 브라우저는 HTTPS 사이트에서만 알림을 허용합니다(이 컴퓨터의 `localhost`는 예외라 개발 중 시험은 가능). 앱은 `localhost`에서만 듣기 때문에 같은 Linux 컴퓨터에서 Caddy·nginx·`tailscale serve` 같은 HTTPS 리버스 프록시를 앞에 둡니다.
+
+1. `.env.local`에 `LAUNDRY_ALLOWED_HOSTS=laundry.example.com`처럼 사이트 주소를 넣습니다. 없으면 API가 403으로 거절합니다.
+2. 프록시가 `X-Forwarded-Proto: https`를 붙여 `http://localhost:3000`으로 넘기게 합니다. 예: Caddy는 `laundry.example.com { reverse_proxy localhost:3000 }` 한 줄이면 됩니다.
+3. `npm run build && npm start`로 실행합니다. `/sw.js`(서비스 워커)는 캐시되지 않도록 설정되어 있습니다.
+
+### 휴대폰별 안내
+
+- **Android (Chrome, Samsung 인터넷 등)**: 사이트에서 바로 버튼을 누르고 알림을 허용하면 됩니다.
+- **iPhone·iPad**: iOS/iPadOS **16.4 이상**에서, Safari의 공유 버튼 → **홈 화면에 추가**로 설치한 뒤 **홈 화면 아이콘으로 열어야** 알림을 받을 수 있습니다. Safari 탭에서는 버튼 대신 이 안내가 보입니다. 설치에 쓰는 앱 정보는 `app/manifest.ts`에 있습니다.
+- 알림을 거부했다면 브라우저(또는 iPhone 설정 → 알림)에서 이 사이트의 알림을 다시 허용해야 합니다.
+
 ## 주요 파일
 
 | 경로                                                    | 역할                                                                                                                          |
@@ -48,6 +80,8 @@ npm run dev                    # http://localhost:3000
 | `hooks/useLiveBoard.ts`                                 | 10초마다 서버의 최신 값 조회                                                                                                  |
 | `lib/laundry/`                                          | 브라우저·서버 공용 타입, 표시 문구, API 클라이언트                                                                            |
 | `lib/server/`                                           | 삼성 API 조회(`smartthings`), 서버 조회(`poller`), 기록(`db`, `recorder`, `cycles`), 관리자 인증(`admin`), 요청 검사(`guard`) |
+| `app/api/laundry/push/route.ts`                         | 알림 공개 키, 알림 신청·취소·목록 (로그인 불필요)                                                                             |
+| `lib/server/push.ts`, `public/sw.js`, `app/manifest.ts` | 알림 신청 저장·완료 시 발송, 서비스 워커, 홈 화면 설치 정보                                                                   |
 | `instrumentation.ts`                                    | 서버 시작 시 조회 시작                                                                                                        |
 | `tests/`                                                | Vitest 테스트 (모의 삼성 응답 사용)                                                                                           |
 | `LIVE-CONNECTION.md`                                    | 연결 구조 및 운영상 제약                                                                                                      |

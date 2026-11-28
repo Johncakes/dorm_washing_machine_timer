@@ -8,6 +8,7 @@ import { DeviceEntrySchema, type DeviceEntry } from "./devices";
 import { serverKey } from "./guard";
 import { readUsageLog } from "./cycles";
 import { type Extension, applyExtensions, machineKey } from "./extensions";
+import { type PushSender, claimFinished, deliver, vapidConfig, webPushSender } from "./push";
 import { type KnownMachine, type OutageReason, currentOutage, endOutage, knownMachines, recordReadings, startOutage } from "./recorder";
 import { UpstreamError, readMachines } from "./smartthings";
 
@@ -41,6 +42,8 @@ interface PollerState {
   busy: boolean;
   /** Each machine's current cycle extension, keyed by kind and number. */
   extensions: Map<string, Extension>;
+  /** Overrides how finished-cycle notifications go out; null uses Web Push with the configured VAPID keys. */
+  pushSender: PushSender | null;
 }
 
 declare global {
@@ -58,6 +61,7 @@ const state: PollerState = (globalThis.__laundryPoller ??= {
   pausedUntil: 0,
   busy: false,
   extensions: new Map(),
+  pushSender: null,
 });
 
 /** The configured key, or null. A temporary per-process key is useless after a restart, so the token isn't stored with one. */
@@ -156,6 +160,8 @@ export async function pollOnce(now = Date.now()) {
       endOutage(db, observedAt);
       writeMeta(db, "last_poll_ok", observedAt);
     });
+
+    notifyFinished(states, observedAt);
   } catch (error) {
     const failure = error instanceof UpstreamError ? error : new UpstreamError(503);
 
@@ -173,6 +179,23 @@ export async function pollOnce(now = Date.now()) {
   } finally {
     state.busy = false;
   }
+}
+
+/**
+ * Sends the "finished" notifications for machines this poll read as ready. Runs
+ * in the background so a slow push service never delays the next poll.
+ */
+function notifyFinished(states: readonly LiveMachineState[], at: string) {
+  const config = vapidConfig();
+  const send = state.pushSender ?? (config ? webPushSender(config) : null);
+
+  if (!send) return;
+
+  logSafely((db) => {
+    const jobs = claimFinished(db, states, at);
+
+    if (jobs.length > 0) void deliver(jobs, send);
+  });
 }
 
 /**
@@ -329,7 +352,13 @@ export function resetPoller() {
     pausedUntil: 0,
     busy: false,
     extensions: new Map(),
+    pushSender: null,
   });
+}
+
+/** Test helper. Sends finished-cycle notifications through `send` instead of Web Push. */
+export function usePushSender(send: PushSender) {
+  state.pushSender = send;
 }
 
 /** Test helper. Uses `db` for logging without starting the timer. */

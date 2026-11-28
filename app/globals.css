@@ -467,6 +467,19 @@ svg {
   gap: max(4px, 4cqi);
 }
 
+/* A "finished" notification is set for this machine in this browser. */
+.card-alert {
+  display: flex;
+  width: max(11px, 11cqi);
+  height: max(11px, 11cqi);
+  color: var(--blue);
+}
+
+.card-alert svg {
+  width: 100%;
+  height: 100%;
+}
+
 /* Green free, blue in use (running or paused), red needs checking. */
 .card-bubble {
   flex-shrink: 0;
@@ -1126,6 +1139,38 @@ dialog#machine-detail {
 
 .detail-warning {
   color: var(--red);
+}
+
+.alert-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 14px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--blue-fill);
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.alert-button svg {
+  width: 18px;
+  height: 18px;
+}
+
+.alert-button[data-on] {
+  background: var(--blue-soft);
+  color: var(--blue);
+}
+
+.alert-button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.detail-alert .alert-button + .detail-note {
+  margin-top: 10px;
 }
 
 .detail-section .detail-note {
