@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { areaSummary, statusWord, tokenWarning } from "@/lib/laundry/format";
+import { areaSummary, extensionLabel, statusWord, tokenWarning } from "@/lib/laundry/format";
 import { unconnectedMachines } from "@/lib/laundry/machines";
 import type { Machine } from "@/lib/laundry/types";
 
@@ -39,5 +39,14 @@ describe("tokenWarning", () => {
     expect(tokenWarning(inMinutes(-1), now)).toBe("SmartThings 토큰이 만료됐어요");
     expect(tokenWarning(inMinutes(45), now)).toBe("SmartThings 토큰이 늦어도 14:45에 만료돼요");
     expect(tokenWarning(inMinutes(61), now)).toBeNull();
+  });
+});
+
+describe("extensionLabel", () => {
+  it("shows added minutes only while a cycle is going", () => {
+    expect(extensionLabel({ id: 1, status: "running", remaining: 30, extendedMinutes: 8 })).toBe("+8분 추가");
+    expect(extensionLabel({ id: 1, status: "paused", extendedMinutes: 8 })).toBe("+8분 추가");
+    expect(extensionLabel({ id: 1, status: "running", remaining: 30, extendedMinutes: 0 })).toBeNull();
+    expect(extensionLabel({ id: 1, status: "ready", extendedMinutes: 8 })).toBeNull();
   });
 });

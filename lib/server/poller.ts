@@ -6,6 +6,8 @@ import { isValidSessionKey, openText, sealText } from "./crypto";
 import { databasePath, openDatabase, readMeta, writeMeta } from "./db";
 import { DeviceEntrySchema, type DeviceEntry } from "./devices";
 import { serverKey } from "./guard";
+import { readUsageLog } from "./cycles";
+import { type Extension, applyExtensions, machineKey } from "./extensions";
 import { type OutageReason, currentOutage, endOutage, recordReadings, startOutage } from "./recorder";
 import { UpstreamError, readMachines } from "./smartthings";
 
@@ -37,6 +39,8 @@ interface PollerState {
   latest: { states: LiveMachineState[]; at: number } | null;
   pausedUntil: number;
   busy: boolean;
+  /** Each machine's current cycle extension, keyed by kind and number. */
+  extensions: Map<string, Extension>;
 }
 
 declare global {
@@ -53,6 +57,7 @@ const state: PollerState = (globalThis.__laundryPoller ??= {
   latest: null,
   pausedUntil: 0,
   busy: false,
+  extensions: new Map(),
 });
 
 /** The configured key, or null. A temporary per-process key is useless after a restart, so the token isn't stored with one. */
@@ -139,7 +144,12 @@ export async function pollOnce(now = Date.now()) {
     const readings = await readMachines(state.token, state.devices);
     const observedAt = readings[0]?.state.checkedAt ?? at;
 
-    state.latest = { states: readings.map((reading) => reading.state), at: Date.parse(observedAt) };
+    const states = applyExtensions(
+      state.extensions,
+      readings.map((reading) => reading.state),
+    );
+
+    state.latest = { states, at: Date.parse(observedAt) };
 
     logSafely((db) => {
       recordReadings(db, readings, observedAt);
@@ -174,7 +184,7 @@ export async function adoptToken(token: string, devices: readonly DeviceEntry[],
   state.tokenSetAt = new Date().toISOString();
   state.devices = [...devices];
   state.pausedUntil = 0;
-  state.latest = { states, at: Date.now() };
+  state.latest = { states: applyExtensions(state.extensions, states), at: Date.now() };
 
   if (state.db) await saveToken(state.db).catch((error) => console.error("[laundry] could not store the token:", error));
 }
@@ -223,6 +233,15 @@ export async function startPoller(path = databasePath()) {
 
   const db = state.db;
 
+  // Pick up extensions of cycles still going, so a restart doesn't reset "+N분 추가".
+  logSafely((log) => {
+    const since = new Date().toISOString();
+
+    for (const cycle of readUsageLog(log, since).cycles)
+      if (cycle.endedAt === null && cycle.outcome !== "completed")
+        state.extensions.set(machineKey(cycle), { active: true, remaining: null, minutes: cycle.extendedMinutes });
+  });
+
   if (db && !state.token) await loadToken(db).catch((error) => console.error("[laundry] could not load the stored token:", error));
 
   logSafely((log) => {
@@ -253,6 +272,7 @@ export function resetPoller() {
     latest: null,
     pausedUntil: 0,
     busy: false,
+    extensions: new Map(),
   });
 }
 

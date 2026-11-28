@@ -371,6 +371,29 @@ svg {
   color: var(--sub);
 }
 
+/* "+8분 추가": the cycle gained time. Small, top right, in the time colour. */
+.card-extra {
+  position: absolute;
+  top: 9cqi;
+  right: 9cqi;
+  font-size: max(10px, 10cqi);
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--blue);
+  white-space: nowrap;
+}
+
+/* Small cards (phones) keep just "+8분". */
+@container (max-width: 110px) {
+  .card-extra-word {
+    display: none;
+  }
+}
+
+.card[data-status="paused"] .card-extra {
+  color: var(--faint);
+}
+
 .card-time {
   position: absolute;
   inset: 0 0 8cqi;

@@ -1,4 +1,4 @@
-import { elapsedFraction, isProblem, isSoon, isTimed, machineLabel, statusWord } from "@/lib/laundry/format";
+import { elapsedFraction, extensionLabel, isProblem, isSoon, isTimed, machineLabel, statusWord } from "@/lib/laundry/format";
 import type { Machine, MachineKind } from "@/lib/laundry/types";
 import { UnlinkIcon } from "./icons";
 
@@ -16,11 +16,18 @@ export function MachineCard({ machine, kind }: MachineCardProps) {
   const label = machineLabel(machine, kind);
   const elapsed = elapsedFraction(machine);
   const word = statusWord(machine);
+  const extension = extensionLabel(machine) !== null ? machine.extendedMinutes : null;
   const tone = machine.status === "ready" ? "free" : isProblem(machine) ? "problem" : null;
 
   return (
     <li className="card" data-status={machine.status} data-soon={isSoon(machine) || undefined} aria-label={label} title={label}>
       <span className="card-number">{machine.id}</span>
+
+      {extension && (
+        <span className="card-extra" aria-hidden="true">
+          +{extension}분<span className="card-extra-word"> 추가</span>
+        </span>
+      )}
 
       {isTimed(machine) && (
         <span className="card-time">

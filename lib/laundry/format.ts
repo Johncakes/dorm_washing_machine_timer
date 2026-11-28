@@ -37,6 +37,13 @@ export function clockTime(date: Date): string {
   return date.toLocaleTimeString("ko-KR", { timeZone: "Asia/Seoul", hour12: false, hour: "2-digit", minute: "2-digit" });
 }
 
+/** "+8분 추가" while a running or paused cycle has gained time, else null. */
+export function extensionLabel(m: Machine): string | null {
+  if ((m.status !== "running" && m.status !== "paused") || !m.extendedMinutes || m.extendedMinutes <= 0) return null;
+
+  return `+${m.extendedMinutes}분 추가`;
+}
+
 /** When a running machine should finish: its last check plus the minutes it reported. */
 export function finishTime(m: Machine): string | null {
   if (m.status !== "running" || !isTimed(m)) return null;
@@ -85,6 +92,10 @@ export function machineLabel(m: Machine, kind: MachineKind): string {
   const finish = finishTime(m);
 
   if (finish) parts.push(`${finish} 종료 예정`);
+
+  const extension = extensionLabel(m);
+
+  if (extension) parts.push(extension);
 
   if (m.course && m.live && m.status === "running") parts.push(m.course);
 

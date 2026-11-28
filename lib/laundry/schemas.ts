@@ -44,6 +44,8 @@ export const LiveMachineStateSchema = z.object({
   status: MachineStatusSchema,
   /** Minutes left, as reported by the device. Only set while running. */
   remaining: z.number().nullable(),
+  /** Minutes the current cycle's remaining time has jumped up by, e.g. after weight sensing or an added rinse. */
+  extendedMinutes: z.number(),
   /** Total cycle length in minutes. */
   total: z.number().nullable(),
   /** 0–100. */
