@@ -55,7 +55,7 @@ export function LaundryDashboard() {
                   <span className="row-label">{KIND_LABELS[kind]}</span>
                   <ol className="cards">
                     {machines[kind].map((machine) => (
-                      <MachineCard key={machine.id} machine={machine} kind={kind} now={now} />
+                      <MachineCard key={machine.id} machine={machine} kind={kind} />
                     ))}
                   </ol>
                 </div>

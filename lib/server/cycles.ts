@@ -2,7 +2,7 @@ import "server-only";
 import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import { MachineKindSchema, OUTAGE_REASONS } from "@/lib/laundry/schemas";
-import type { Cycle, CycleEvent, LastCycle, MachineKind, Outage } from "@/lib/laundry/types";
+import type { Cycle, CycleEvent, MachineKind, Outage } from "@/lib/laundry/types";
 import { HEALTH } from "./recorder";
 
 /**
@@ -344,32 +344,4 @@ export function readUsageLog(db: DatabaseSync, since: string): UsageLog {
     );
 
   return { cycles, outages };
-}
-
-/** Changes that open or close a cycle; the card shows them as its start and end, not as the latest change. */
-const BOUNDARY_EVENTS = new Set<CycleEvent["kind"]>(["start", "finish", "stop", "end"]);
-
-/** A cycle as its machine's card shows it. */
-export function lastCycleOf(cycle: Cycle): LastCycle {
-  return {
-    startedAt: cycle.startedAt,
-    startedBeforeLog: cycle.startedBeforeLog,
-    latest: cycle.events.findLast((event) => !BOUNDARY_EVENTS.has(event.kind)) ?? null,
-    endedAt: cycle.endedAt ?? cycle.finishedAt,
-    outcome: cycle.outcome,
-  };
-}
-
-/** Each machine's most recent cycle that started at or after `since` (or is still going), keyed by `kind-id`. */
-export function lastCycles(db: DatabaseSync, since: string): Map<string, LastCycle> {
-  const latest = new Map<string, LastCycle>();
-
-  // readUsageLog lists cycles newest first, so the first one per machine wins.
-  for (const cycle of readUsageLog(db, since).cycles) {
-    const key = `${cycle.kind}-${cycle.id}`;
-
-    if (!latest.has(key)) latest.set(key, lastCycleOf(cycle));
-  }
-
-  return latest;
 }

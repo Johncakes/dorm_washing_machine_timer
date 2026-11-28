@@ -36,31 +36,6 @@ export const ApiErrorSchema = z.object({
   retryAfter: z.number().optional(),
 });
 
-export const CYCLE_EVENT_KINDS = ["start", "pause", "resume", "extend", "phase", "finish", "stop", "end", "offline", "online"] as const;
-
-export const CycleEventSchema = z.object({
-  at: z.string(),
-  kind: z.enum(CYCLE_EVENT_KINDS),
-  /** Job phase for "phase" events, e.g. "rinse". */
-  phase: z.string().nullable(),
-  /** Minutes added for "extend"; minutes left for "stop". */
-  minutes: z.number().nullable(),
-});
-
-export const CYCLE_OUTCOMES = ["running", "paused", "completed", "stopped"] as const;
-
-/** The latest use of a machine, for its card: when it started, its latest change, and when it ended. */
-export const LastCycleSchema = z.object({
-  startedAt: z.string(),
-  /** It was already running when logging began, so the real start may be earlier. */
-  startedBeforeLog: z.boolean(),
-  /** The most recent change after the start (a phase, pause, resume, extension, offline), or null. */
-  latest: CycleEventSchema.nullable(),
-  /** When it finished or went back to ready; null while it is still going. */
-  endedAt: z.string().nullable(),
-  outcome: z.enum(CYCLE_OUTCOMES),
-});
-
 /** One machine's state, as returned by `/status` and `/connect`. */
 export const LiveMachineStateSchema = z.object({
   kind: MachineKindSchema,
@@ -71,8 +46,6 @@ export const LiveMachineStateSchema = z.object({
   remaining: z.number().nullable(),
   /** Minutes the current cycle's remaining time has jumped up by, e.g. after weight sensing or an added rinse. */
   extendedMinutes: z.number(),
-  /** The machine's latest use from the usage log in the last day, or null. */
-  lastCycle: LastCycleSchema.nullable(),
   /** Total cycle length in minutes. */
   total: z.number().nullable(),
   /** 0–100. */
@@ -114,6 +87,19 @@ export const TokenRequestSchema = z.object({
 });
 
 // --- Usage log ------------------------------------------------------------
+
+export const CYCLE_EVENT_KINDS = ["start", "pause", "resume", "extend", "phase", "finish", "stop", "end", "offline", "online"] as const;
+
+export const CycleEventSchema = z.object({
+  at: z.string(),
+  kind: z.enum(CYCLE_EVENT_KINDS),
+  /** Job phase for "phase" events, e.g. "rinse". */
+  phase: z.string().nullable(),
+  /** Minutes added for "extend"; minutes left for "stop". */
+  minutes: z.number().nullable(),
+});
+
+export const CYCLE_OUTCOMES = ["running", "paused", "completed", "stopped"] as const;
 
 export const CycleSchema = z.object({
   kind: MachineKindSchema,

@@ -1,6 +1,5 @@
 /** Pure display helpers for the dashboard. No React, so they are easy to test. */
-import { phaseLabel } from "./log-format";
-import type { CycleEvent, Machine, MachineKind, MachineStatus } from "./types";
+import type { Machine, MachineKind, MachineStatus } from "./types";
 
 export const STATUS_LABELS: Record<MachineStatus, string> = {
   running: "사용 중",
@@ -118,60 +117,4 @@ export function tokenWarning(expiresBy: string | null, now: number): string | nu
   if (end - now <= TOKEN_WARNING_MINUTES * 60_000) return `SmartThings 토큰이 늦어도 ${clockTime(new Date(end))}에 만료돼요`;
 
   return null;
-}
-
-/** How long after a use ends a free card still shows when it ran. */
-export const CARD_RECENT_HOURS = 6;
-
-/** A change after the start, as a card line says it: "건조", "일시정지", "+8분". */
-function shortChange(event: CycleEvent): string {
-  switch (event.kind) {
-    case "phase":
-      return phaseLabel(event.phase);
-    case "pause":
-      return "일시정지";
-    case "resume":
-      return "다시 시작";
-    case "extend":
-      return `+${event.minutes ?? 0}분`;
-    case "offline":
-      return "오프라인";
-    case "online":
-      return "다시 온라인";
-    default:
-      return "";
-  }
-}
-
-/**
- * The small timeline at the bottom of a card, oldest first, e.g.
- * ["16:24 시작", "16:28 건조", "18:24 종료"] while running, or
- * ["16:24 시작", "17:45 완료"] on a free machine that was used in the last few hours.
- */
-export function cardLines(m: Machine, now: number): string[] {
-  const cycle = m.lastCycle ?? null;
-  const time = (iso: string) => clockTime(new Date(iso));
-
-  if (m.status === "running" || m.status === "paused") {
-    const lines: string[] = [];
-
-    if (cycle && cycle.endedAt === null) {
-      lines.push(`${time(cycle.startedAt)} 시작`);
-
-      if (cycle.latest) lines.push(`${time(cycle.latest.at)} ${shortChange(cycle.latest)}`);
-    }
-
-    const finish = finishTime(m);
-
-    if (isSoon(m)) lines.push("곧 끝나요");
-    else if (finish) lines.push(`${finish} 종료`);
-    else if (lines.length === 0) lines.push(STATUS_LABELS[m.status]);
-
-    return lines;
-  }
-
-  if (m.status === "ready" && cycle?.endedAt && now - Date.parse(cycle.endedAt) <= CARD_RECENT_HOURS * 3600_000)
-    return [`${time(cycle.startedAt)} 시작`, `${time(cycle.endedAt)} ${cycle.outcome === "stopped" ? "중간 정지" : "완료"}`];
-
-  return [];
 }

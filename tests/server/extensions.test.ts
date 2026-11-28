@@ -8,7 +8,6 @@ const reading = (status: MachineStatus, remaining: number | null = null): LiveMa
   status,
   remaining,
   extendedMinutes: 0,
-  lastCycle: null,
   total: null,
   progress: null,
   course: "",

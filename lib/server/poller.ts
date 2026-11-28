@@ -6,7 +6,7 @@ import { isValidSessionKey, openText, sealText } from "./crypto";
 import { databasePath, openDatabase, readMeta, writeMeta } from "./db";
 import { DeviceEntrySchema, type DeviceEntry } from "./devices";
 import { serverKey } from "./guard";
-import { lastCycles, readUsageLog } from "./cycles";
+import { readUsageLog } from "./cycles";
 import { type Extension, applyExtensions, machineKey } from "./extensions";
 import { type OutageReason, currentOutage, endOutage, recordReadings, startOutage } from "./recorder";
 import { UpstreamError, readMachines } from "./smartthings";
@@ -123,26 +123,6 @@ function failureReason(status: number): OutageReason {
   return "upstream_error";
 }
 
-/** How far back a card looks for its machine's latest use. */
-const LAST_CYCLE_WINDOW_MS = 24 * 60 * 60 * 1000;
-
-/** Adds each machine's latest use from the log, for the times on its card. Without the log, cards just show no times. */
-function withLastCycles(states: LiveMachineState[], now: number): LiveMachineState[] {
-  const db = state.db;
-
-  if (!db) return states;
-
-  try {
-    const latest = lastCycles(db, new Date(now - LAST_CYCLE_WINDOW_MS).toISOString());
-
-    return states.map((reading) => ({ ...reading, lastCycle: latest.get(machineKey(reading)) ?? null }));
-  } catch (error) {
-    console.error("[laundry] could not read the usage log for the cards:", error);
-
-    return states;
-  }
-}
-
 /** One poll. Skipped while a previous one is still running or after a rate limit. */
 export async function pollOnce(now = Date.now()) {
   if (state.busy || now < state.pausedUntil) return;
@@ -169,13 +149,13 @@ export async function pollOnce(now = Date.now()) {
       readings.map((reading) => reading.state),
     );
 
+    state.latest = { states, at: Date.parse(observedAt) };
+
     logSafely((db) => {
       recordReadings(db, readings, observedAt);
       endOutage(db, observedAt);
       writeMeta(db, "last_poll_ok", observedAt);
     });
-
-    state.latest = { states: withLastCycles(states, now), at: Date.parse(observedAt) };
   } catch (error) {
     const failure = error instanceof UpstreamError ? error : new UpstreamError(503);
 

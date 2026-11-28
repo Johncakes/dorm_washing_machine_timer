@@ -6,7 +6,6 @@ import type {
   ApiErrorSchema,
   CycleEventSchema,
   CycleSchema,
-  LastCycleSchema,
   LiveMachineStateSchema,
   LiveResponseSchema,
   LoginRequestSchema,
@@ -29,8 +28,6 @@ export interface Machine {
   remaining?: number | null;
   /** Minutes the current cycle has gained, if any. */
   extendedMinutes?: number;
-  /** The machine's latest use, for the times on its card. */
-  lastCycle?: LastCycle | null;
   /** Total cycle length in minutes, if the device reports it. */
   total?: number | null;
   /** 0–100. */
@@ -61,8 +58,6 @@ export type TokenRequest = z.infer<typeof TokenRequestSchema>;
 export type CycleEvent = z.infer<typeof CycleEventSchema>;
 
 export type Cycle = z.infer<typeof CycleSchema>;
-
-export type LastCycle = z.infer<typeof LastCycleSchema>;
 
 export type Outage = z.infer<typeof OutageSchema>;
 

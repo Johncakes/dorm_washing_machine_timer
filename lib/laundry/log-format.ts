@@ -53,7 +53,7 @@ export const OUTCOME_LABELS: Record<(typeof CYCLE_OUTCOMES)[number], string> = {
   stopped: "중간 정지",
 };
 
-export const PHASE_LABELS = new Map([
+const PHASE_LABELS = new Map([
   ["drumCleaning", "통세척"],
   ["weightSensing", "무게 감지"],
   ["wash", "세탁"],
@@ -69,9 +69,6 @@ export const PHASE_LABELS = new Map([
   ["cooling", "냉각"],
   ["wrinklePrevent", "구김 방지"],
 ]);
-
-/** "헹굼" for "rinse"; an unknown phase is shown as Samsung names it. */
-export const phaseLabel = (phase: string | null) => PHASE_LABELS.get(phase ?? "") ?? phase ?? "단계 변경";
 
 /** How a change is coloured: blue in use, green done or free, red stopped or broken, grey otherwise. */
 export type ChangeTone = "busy" | "free" | "problem" | "plain";
@@ -111,7 +108,7 @@ export function changeText(event: CycleEvent, cycle: Cycle): ChangeText {
     case "extend":
       return { label: `+${event.minutes ?? 0}분 연장`, detail: null, tone: "busy" };
     case "phase":
-      return { label: phaseLabel(event.phase), detail: null, tone: "plain" };
+      return { label: PHASE_LABELS.get(event.phase ?? "") ?? event.phase ?? "단계 변경", detail: null, tone: "plain" };
     case "finish":
       return { label: "완료", detail: lengthOf(cycle, event.at), tone: "free" };
     case "stop":
