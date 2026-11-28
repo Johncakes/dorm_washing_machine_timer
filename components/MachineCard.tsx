@@ -21,7 +21,7 @@ interface MachineCardProps {
 export function MachineCard({ machine, kind, onOpen }: MachineCardProps) {
   const label = machineLabel(machine, kind);
   const elapsed = elapsedFraction(machine);
-  const word = statusWord(machine);
+  const word = statusWord(machine, kind);
   const extension = extensionLabel(machine) !== null ? machine.extendedMinutes : null;
   const tone = statusTone(machine);
 

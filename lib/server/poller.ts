@@ -217,6 +217,8 @@ function disconnectedState(machine: KnownMachine, checkedAt: string): LiveMachin
     checkedAt,
     updatedAt: machine.lastSeen,
     completionTime: null,
+    door: null,
+    unopenedSinceStop: null,
     live: true,
   };
 }

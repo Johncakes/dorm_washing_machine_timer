@@ -59,7 +59,7 @@ The log view turns the raw changes into cycles (`lib/server/cycles.ts`): a cycle
 - The API answers only requests whose Host is `localhost`, `127.0.0.1`, `[::1]` or listed in `LAUNDRY_ALLOWED_HOSTS`. POST endpoints require the same Origin and JSON content type.
 - `GET /api/laundry/live` returns the poller's latest reading to anyone. It never contacts Samsung. A reading older than two poll intervals is not served; the dashboard then shows Offline and unconnected cards.
 - Visible pages poll every 10 seconds; hidden pages stop. Missing or unavailable data is never converted into a countdown or a zero-minute estimate.
-- Device health is read when available. A reported offline device suppresses remaining time. This prototype does not infer laundry collection or diagnose faults.
+- Device health is read when available. A reported offline device suppresses remaining time. If a machine reports `samsungce.doorState`, the door reading is shown, and a stopped machine whose door has not changed since it stopped is marked as probably still holding laundry. Without a door sensor nothing is inferred. This prototype does not diagnose faults.
 - The timestamps distinguish when this service checked Samsung from when Samsung last recorded the device attribute. Polling cannot increase the washer's own reporting frequency.
 
 ## Checks

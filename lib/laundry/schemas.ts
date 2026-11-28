@@ -15,6 +15,8 @@ export const MachineKindSchema = z.enum(MACHINE_KINDS);
 export const MACHINE_STATUSES = ["running", "ready", "paused", "unavailable", "unknown", "error", "offline", "disconnected"] as const;
 export const MachineStatusSchema = z.enum(MACHINE_STATUSES);
 
+export const DoorStateSchema = z.enum(["open", "closed"]);
+
 export const API_ERROR_CODES = [
   "BAD_TOKEN",
   "CONTENT_TYPE",
@@ -63,6 +65,10 @@ export const LiveMachineStateSchema = z.object({
   /** When Samsung last recorded the device attribute. */
   updatedAt: z.string().nullable(),
   completionTime: z.string().nullable(),
+  /** From `samsungce.doorState`; null when the machine does not report it or is offline. */
+  door: DoorStateSchema.nullable(),
+  /** True when the door has stayed closed since the machine stopped; null when unknown. */
+  unopenedSinceStop: z.boolean().nullable(),
   live: z.literal(true),
 });
 

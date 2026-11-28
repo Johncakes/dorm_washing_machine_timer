@@ -4,6 +4,7 @@ import type {
   AdminLogResponseSchema,
   AdminSessionResponseSchema,
   ApiErrorSchema,
+  DoorStateSchema,
   CycleEventSchema,
   CycleSchema,
   LiveMachineStateSchema,
@@ -20,6 +21,8 @@ import type {
 export type MachineKind = z.infer<typeof MachineKindSchema>;
 
 export type MachineStatus = z.infer<typeof MachineStatusSchema>;
+
+export type DoorState = z.infer<typeof DoorStateSchema>;
 
 /** A machine as the dashboard draws it: demo data, an unconnected slot, or a live reading. */
 export interface Machine {
@@ -40,6 +43,10 @@ export interface Machine {
   checkedAt?: string;
   /** When Samsung last recorded the device attribute. */
   updatedAt?: string | null;
+  /** Door sensor reading, if the device reports one. */
+  door?: DoorState | null;
+  /** True when the door has stayed closed since the machine stopped: laundry is probably still inside. */
+  unopenedSinceStop?: boolean | null;
 }
 
 export type LiveMachineState = z.infer<typeof LiveMachineStateSchema>;

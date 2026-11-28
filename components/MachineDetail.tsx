@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { laundryApi } from "@/lib/laundry/api-client";
-import { KIND_LABELS, STATUS_LABELS, clockTime, finishTime, isTimed, statusTone } from "@/lib/laundry/format";
+import { KIND_LABELS, STATUS_LABELS, clockTime, doorLabel, doorNote, finishTime, isTimed, statusTone } from "@/lib/laundry/format";
 import type { AreaName } from "@/lib/laundry/machines";
 import { OUTCOME_LABELS, changeText, dateTime, duration, minutesBetween, splitUses, timeOnly } from "@/lib/laundry/log-format";
 import type { Cycle, Machine, MachineKind } from "@/lib/laundry/types";
@@ -76,6 +76,8 @@ export function MachineDetail({ machine, area, kind, onClose }: MachineDetailPro
 
           <ConnectionNote machine={machine} />
 
+          <DoorSection machine={machine} kind={kind} />
+
           <NowSection machine={machine} current={uses.current} />
 
           {history.state === "loading" && <p className="detail-note">기록을 불러오는 중…</p>}
@@ -119,6 +121,32 @@ function ConnectionNote({ machine }: ConnectionNoteProps) {
     );
 
   return null;
+}
+
+interface DoorSectionProps {
+  machine: Machine;
+  kind: MachineKind;
+}
+
+/** The door sensor's reading and, for a stopped machine, whether laundry is probably still inside. */
+function DoorSection({ machine, kind }: DoorSectionProps) {
+  const door = doorLabel(machine);
+
+  if (!door) return null;
+
+  const note = doorNote(machine, kind);
+
+  return (
+    <>
+      <dl className="facts">
+        <div>
+          <dt>문</dt>
+          <dd>{door}</dd>
+        </div>
+      </dl>
+      {note && <p className="detail-note">{note}</p>}
+    </>
+  );
 }
 
 interface NowSectionProps {

@@ -16,6 +16,8 @@ const reading = (status: MachineStatus, remaining: number | null = null): LiveMa
   checkedAt: "2026-11-28T08:00:00Z",
   updatedAt: null,
   completionTime: null,
+  door: null,
+  unopenedSinceStop: null,
   live: true,
 });
 

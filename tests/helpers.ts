@@ -42,6 +42,7 @@ export interface RawWasherStatus {
         dryerJobState?: RawAttribute;
       };
       dryerOperatingState?: { machineState?: RawAttribute; completionTime?: RawAttribute };
+      "samsungce.doorState"?: { doorState?: RawAttribute };
     };
   };
 }

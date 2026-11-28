@@ -1,6 +1,6 @@
 /** Pure display helpers for the dashboard. No React, so they are easy to test. */
 import { formatClock } from "./clock";
-import type { Machine, MachineKind, MachineStatus } from "./types";
+import type { DoorState, Machine, MachineKind, MachineStatus } from "./types";
 
 export const STATUS_LABELS: Record<MachineStatus, string> = {
   running: "사용 중",
@@ -14,6 +14,29 @@ export const STATUS_LABELS: Record<MachineStatus, string> = {
 };
 
 export const KIND_LABELS: Record<MachineKind, string> = { washer: "세탁기", dryer: "건조기" };
+
+const DOOR_LABELS: Record<DoorState, string> = { open: "열림", closed: "닫힘" };
+
+/** "열림" / "닫힘", or null when the machine has no door reading. */
+export function doorLabel(m: Machine): string | null {
+  return m.door ? DOOR_LABELS[m.door] : null;
+}
+
+/** True when the machine stopped and its door has not opened since. */
+export const laundryLikelyInside = (m: Machine) => m.status === "ready" && m.unopenedSinceStop === true;
+
+const LOAD_WORDS: Record<MachineKind, string> = { washer: "세탁물", dryer: "건조물" };
+
+/** What the door reading says about the load, for the detail pop-up, or null when there is nothing to add. */
+export function doorNote(m: Machine, kind: MachineKind): string | null {
+  if (m.status !== "ready") return null;
+
+  if (laundryLikelyInside(m)) return `작동이 끝난 뒤 문이 한 번도 열리지 않았어요. ${LOAD_WORDS[kind]}이 아직 안에 있을 가능성이 높아요.`;
+
+  if (m.door === "open") return `문이 열려 있어요. ${LOAD_WORDS[kind]}을 꺼내는 중이거나 이미 꺼냈을 수 있어요.`;
+
+  return null;
+}
 
 /** At or under this many minutes left, a running machine is shown as finishing soon. */
 export const SOON_MINUTES = 5;
@@ -68,8 +91,10 @@ export function finishTime(m: Machine): string | null {
   return Number.isNaN(checked) ? null : clockTime(new Date(checked + m.remaining * 60_000));
 }
 
-/** The short word at the bottom of a card. */
-export function statusWord(m: Machine): string | null {
+/** The short word at the bottom of a card. With `kind`, a machine left full says so. */
+export function statusWord(m: Machine, kind?: MachineKind): string | null {
+  if (kind && laundryLikelyInside(m)) return `${LOAD_WORDS[kind]} 있음`;
+
   if (m.status === "running") {
     const finish = finishTime(m);
 
@@ -94,6 +119,12 @@ export function machineLabel(m: Machine, kind: MachineKind): string {
   if (extension) parts.push(extension);
 
   if (m.course && m.live && m.status === "running") parts.push(m.course);
+
+  if (laundryLikelyInside(m)) parts.push(`${LOAD_WORDS[kind]} 남아 있음`);
+
+  const door = doorLabel(m);
+
+  if (door) parts.push(`문 ${door}`);
 
   return parts.join(", ");
 }

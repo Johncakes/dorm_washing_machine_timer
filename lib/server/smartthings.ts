@@ -87,6 +87,14 @@ const LegacyDryerSchema = lenient(LegacyBaseSchema.extend({ dryerJobState: attri
 /** Current power draw in watts, from the energy meter both kinds report. */
 const PowerReportSchema = lenient(z.object({ powerConsumption: attribute(z.object({ power: z.number().optional().catch(undefined) })) }));
 
+const DOOR_STATES = ["open", "closed"] as const;
+
+/** `samsungce.doorState`: reported by washers and dryers that have a door sensor. */
+const DoorCapabilitySchema = z
+  .object({ doorState: attribute(z.enum(DOOR_STATES)) })
+  .optional()
+  .catch(undefined);
+
 /** `GET /devices/{id}/status`. Anything unexpected parses to an empty reading. */
 export const DeviceStatusSchema = z
   .object({
@@ -99,6 +107,7 @@ export const DeviceStatusSchema = z
             "samsungce.dryerOperatingState": ModernDryerSchema,
             dryerOperatingState: LegacyDryerSchema,
             powerConsumptionReport: PowerReportSchema,
+            "samsungce.doorState": DoorCapabilitySchema,
           })
           .optional()
           .catch(undefined),
@@ -210,6 +219,51 @@ function fallbackCourse(kind: MachineKind, status: MachineStatus): string {
   }
 }
 
+/** Milliseconds since epoch, or null when the timestamp is missing or not a date. */
+function timeOf(value: string | undefined): number | null {
+  const ms = Date.parse(value ?? "");
+
+  return Number.isNaN(ms) ? null : ms;
+}
+
+/** The latest of several timestamps, or undefined when any is missing or not a date. */
+function lastStamp(stamps: (string | undefined)[]): string | undefined {
+  let latest = -Infinity;
+
+  for (const stamp of stamps) {
+    const ms = timeOf(stamp);
+
+    if (ms == null) return undefined;
+
+    latest = Math.max(latest, ms);
+  }
+
+  return new Date(latest).toISOString();
+}
+
+/**
+ * True when the door is closed and its last change came before the machine
+ * stopped, i.e. nobody has opened it since the cycle ended. Null when the
+ * machine is not stopped or either timestamp is missing.
+ */
+function unopenedSinceStop(
+  status: MachineStatus,
+  door: (typeof DOOR_STATES)[number] | null,
+  doorChangedAt: string | undefined,
+  stoppedAt: string | undefined,
+): boolean | null {
+  if (status !== "ready" || door == null) return null;
+
+  if (door === "open") return false;
+
+  const doorMs = timeOf(doorChangedAt);
+  const stopMs = timeOf(stoppedAt);
+
+  if (doorMs == null || stopMs == null) return null;
+
+  return doorMs <= stopMs;
+}
+
 /**
  * Backoff in seconds from Retry-After or SmartThings' X-RateLimit-Reset, clamped to 10–300.
  * SmartThings documents X-RateLimit-Reset as seconds until the window ends.
@@ -284,6 +338,13 @@ export function normalizeStatus(
   const remaining = status === "running" && remainingValue != null && remainingValue >= 0 ? Math.round(remainingValue) : null;
   const progress = modern?.progress?.value;
   const duration = modern?.operationTime?.value;
+  const doorAttribute = online ? device.components?.main?.["samsungce.doorState"]?.doorState : undefined;
+  const door = doorAttribute?.value ?? null;
+
+  // A stuck finish never moved its operating state, so the last cycle-field change marks the stop.
+  const stoppedAt = stuck
+    ? lastStamp([modern?.operatingState?.timestamp, modern?.remainingTime?.timestamp, modern?.progress?.timestamp])
+    : (modern?.operatingState?.timestamp ?? legacy?.machineState?.timestamp);
 
   return {
     kind: machine.kind,
@@ -299,6 +360,8 @@ export function normalizeStatus(
     updatedAt: modern?.remainingTime?.timestamp ?? modern?.operatingState?.timestamp ?? legacy?.machineState?.timestamp ?? null,
     completionTime: legacy?.completionTime?.value ?? null,
     extendedMinutes: 0,
+    door,
+    unopenedSinceStop: unopenedSinceStop(status, door, doorAttribute?.timestamp, stoppedAt),
     live: true,
   };
 }
@@ -506,6 +569,8 @@ function unreadable(device: DeviceEntry, error: UpstreamError, checkedAt: string
     updatedAt: null,
     completionTime: null,
     extendedMinutes: 0,
+    door: null,
+    unopenedSinceStop: null,
     live: true,
   };
 }

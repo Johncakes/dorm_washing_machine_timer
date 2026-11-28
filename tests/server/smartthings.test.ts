@@ -91,6 +91,50 @@ describe("normalizeStatus", () => {
     expect(state.progress).toBe(100);
     expect(state.total).toBeNull();
   });
+
+  describe("door state", () => {
+    /** A washer that stopped at `stoppedAt` and whose door last changed at `doorAt`. */
+    const stopped = (door: RawAttribute | undefined, stoppedAt = "2026-11-06T13:00:00Z"): RawWasherStatus => ({
+      components: {
+        main: {
+          "samsungce.washerOperatingState": { operatingState: { value: "ready", timestamp: stoppedAt } },
+          "samsungce.doorState": door ? { doorState: door } : undefined,
+        },
+      },
+    });
+
+    it("flags laundry left inside when the door has stayed closed since the cycle ended", () => {
+      expect(read(stopped({ value: "closed", timestamp: "2026-11-06T12:00:00Z" }), null)).toMatchObject({
+        status: "ready",
+        door: "closed",
+        unopenedSinceStop: true,
+      });
+    });
+
+    it("does not flag laundry once the door was opened after the cycle ended", () => {
+      expect(read(stopped({ value: "closed", timestamp: "2026-11-06T13:05:00Z" }), null)).toMatchObject({
+        door: "closed",
+        unopenedSinceStop: false,
+      });
+      expect(read(stopped({ value: "open", timestamp: "2026-11-06T12:00:00Z" }), null)).toMatchObject({
+        door: "open",
+        unopenedSinceStop: false,
+      });
+    });
+
+    it("stays unknown without a door sensor, timestamps, or while running", () => {
+      expect(read(stopped(undefined), null)).toMatchObject({ door: null, unopenedSinceStop: null });
+      expect(read(stopped({ value: "closed" }), null)).toMatchObject({ door: "closed", unopenedSinceStop: null });
+      expect(read(stopped({ value: "ajar" }), null)).toMatchObject({ door: null, unopenedSinceStop: null });
+      expect(read(runningWasher, null)).toMatchObject({ door: null, unopenedSinceStop: null });
+    });
+
+    it("hides the door reading when the washer is offline", () => {
+      const state = read(stopped({ value: "closed", timestamp: "2026-11-06T12:00:00Z" }), { state: "OFFLINE" });
+
+      expect(state).toMatchObject({ status: "offline", door: null, unopenedSinceStop: null });
+    });
+  });
 });
 
 describe("normalizeStatus for dryers", () => {
@@ -165,6 +209,27 @@ describe("normalizeStatus for dryers", () => {
       expect(readStuck(stuck(), "2026-11-28T04:40:00Z")).toMatchObject({ status: "running", remaining: 1 });
       expect(readStuck(stuck(450), "2026-11-28T07:16:51Z").status).toBe("running");
       expect(readStuck(stuck(0, 80, "drying"), "2026-11-28T07:16:51Z").status).toBe("running");
+    });
+
+    it("dates the stop from the last cycle change when checking the door", () => {
+      const withDoor = (timestamp: string) => {
+        const body = stuck();
+
+        return { components: { main: { ...body.components.main, "samsungce.doorState": { doorState: { value: "closed", timestamp } } } } };
+      };
+
+      expect(
+        normalizeStatus(DRYER_3, DeviceStatusSchema.parse(withDoor("2026-11-28T03:50:00Z")), null, "2026-11-28T07:16:51Z"),
+      ).toMatchObject({
+        status: "ready",
+        unopenedSinceStop: true,
+      });
+      expect(
+        normalizeStatus(DRYER_3, DeviceStatusSchema.parse(withDoor("2026-11-28T05:00:00Z")), null, "2026-11-28T07:16:51Z"),
+      ).toMatchObject({
+        status: "ready",
+        unopenedSinceStop: false,
+      });
     });
   });
 
