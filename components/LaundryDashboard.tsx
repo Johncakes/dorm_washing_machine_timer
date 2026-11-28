@@ -5,6 +5,7 @@ import { useLiveBoard } from "@/hooks/useLiveBoard";
 import { useNow } from "@/hooks/useNow";
 import { KIND_LABELS, tokenWarning } from "@/lib/laundry/format";
 import { AREAS, LIVE_AREA, ROW_KINDS, unconnectedMachines, withLiveMachines } from "@/lib/laundry/machines";
+import { Brand } from "./Brand";
 import { MachineCard } from "./MachineCard";
 
 /** One screen: each area answers "what's free?" first, then shows every machine. */
@@ -19,7 +20,7 @@ export function LaundryDashboard() {
   return (
     <main className="board">
       <header className="bar">
-        <h1 className="brand">경기푸른미래관 세탁 모니터링</h1>
+        <Brand />
         <Link
           className="status"
           href="/admin"

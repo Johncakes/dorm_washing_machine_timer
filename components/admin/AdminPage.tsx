@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { adminApi } from "@/lib/laundry/api-client";
+import { Brand } from "../Brand";
 import { AdminConsole } from "./AdminConsole";
 import { LoginForm } from "./LoginForm";
 
@@ -29,7 +30,7 @@ export function AdminPage() {
   return (
     <main className="admin">
       <header className="bar">
-        <h1 className="brand">경기푸른미래관 세탁 모니터링</h1>
+        <Brand />
         <Link className="text-link" href="/">
           대시보드
         </Link>

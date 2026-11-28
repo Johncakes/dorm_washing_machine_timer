@@ -178,6 +178,10 @@ svg {
 }
 
 .brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
   font-size: clamp(16px, 2.2vmin, 20px);
   font-weight: 700;
   letter-spacing: -0.02em;
@@ -187,6 +191,13 @@ svg {
 }
 
 /* Live / Offline pill. On the dashboard it is also the link to the admin page. */
+/* The 경기도 symbol, about the height of the title's capitals. */
+.brand-mark {
+  flex-shrink: 0;
+  width: auto;
+  height: 1.15em;
+}
+
 .status {
   flex-shrink: 0;
   display: flex;
