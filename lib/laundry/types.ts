@@ -30,8 +30,10 @@ export interface Machine {
   status: MachineStatus;
   /** Minutes left, as reported by the device. Only set while running. */
   remaining?: number | null;
-  /** Minutes the current cycle has gained, if any. */
+  /** Minutes the current cycle gained in its latest extension, if any. */
   extendedMinutes?: number;
+  /** Minutes the current cycle has gained across all extensions, if any. */
+  extendedTotalMinutes?: number;
   /** Total cycle length in minutes, if the device reports it. */
   total?: number | null;
   /** 0–100. */

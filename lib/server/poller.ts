@@ -209,6 +209,7 @@ function disconnectedState(machine: KnownMachine, checkedAt: string): LiveMachin
     status: "disconnected",
     remaining: null,
     extendedMinutes: 0,
+    extendedTotalMinutes: 0,
     total: null,
     progress: null,
     course: "SmartThings에서 더 이상 읽을 수 없어요",
@@ -299,6 +300,7 @@ export async function startPoller(path = databasePath()) {
           active: true,
           remaining: null,
           minutes: cycle.events.findLast((e) => e.kind === "extend")?.minutes ?? 0,
+          total: cycle.extendedMinutes,
         });
   });
 
