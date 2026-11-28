@@ -7,9 +7,9 @@ import { guard } from "@/lib/server/guard";
 import { usageLog } from "@/lib/server/poller";
 import { apiError, json } from "@/lib/server/responses";
 
-/** How far back the pop-up looks for a previous use, and how many uses it shows. */
+/** How far back the pop-up looks for previous uses, and how many it lists (plus the current one). */
 const HISTORY_DAYS = 30;
-const HISTORY_LIMIT = 3;
+const HISTORY_LIMIT = 6;
 
 const QuerySchema = z.object({
   kind: MachineKindSchema,

@@ -188,22 +188,22 @@ export function byDay(entries: readonly LogEntry[]): { day: string; entries: Log
   return days;
 }
 
-/** A machine's use going on now, if any, and the one before it. */
+/** A machine's use going on now, if any, and the finished ones before it, newest first. */
 export interface UseSplit {
   current: Cycle | null;
-  previous: Cycle | null;
+  previous: Cycle[];
 }
 
 /**
  * Splits a machine's recent cycles (newest first) into the use going on now and
- * the last finished one. Only a machine that is running or paused has a current
+ * the finished ones. Only a machine that is running or paused has a current
  * use; a cycle that finished but never went back to ready counts as previous.
  */
 export function splitUses(status: string, cycles: readonly Cycle[]): UseSplit {
   const busy = status === "running" || status === "paused";
   const [first] = cycles;
   const current = busy && first && first.endedAt === null && first.outcome !== "completed" ? first : null;
-  const previous = cycles.find((cycle) => cycle !== current && (cycle.endedAt ?? cycle.finishedAt) !== null) ?? null;
+  const previous = cycles.filter((cycle) => cycle !== current && (cycle.endedAt ?? cycle.finishedAt) !== null);
 
   return { current, previous };
 }

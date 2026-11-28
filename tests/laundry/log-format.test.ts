@@ -146,16 +146,16 @@ describe("splitUses", () => {
   const done = washer([ev(0, "start"), ev(45, "finish"), ev(46, "end")], { endedAt: AT(46), finishedAt: AT(45), outcome: "completed" });
   const stuck = washer([ev(70, "start"), ev(90, "finish")], { startedAt: AT(70), finishedAt: AT(90), outcome: "completed" });
 
-  it("takes the open cycle as now and the last finished one as before", () => {
-    expect(splitUses("running", [running, done])).toEqual({ current: running, previous: done });
+  it("takes the open cycle as now and the finished ones as before", () => {
+    expect(splitUses("running", [running, done])).toEqual({ current: running, previous: [done] });
   });
 
   it("has no current use when the machine is free", () => {
-    expect(splitUses("ready", [done])).toEqual({ current: null, previous: done });
-    expect(splitUses("ready", [])).toEqual({ current: null, previous: null });
+    expect(splitUses("ready", [done])).toEqual({ current: null, previous: [done] });
+    expect(splitUses("ready", [])).toEqual({ current: null, previous: [] });
   });
 
   it("counts a finished cycle that never went back to ready as the previous use", () => {
-    expect(splitUses("ready", [stuck, done])).toEqual({ current: null, previous: stuck });
+    expect(splitUses("ready", [stuck, done])).toEqual({ current: null, previous: [stuck, done] });
   });
 });

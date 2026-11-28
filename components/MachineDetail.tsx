@@ -42,7 +42,7 @@ export function MachineDetail({ machine, kind, onClose }: MachineDetailProps) {
     };
   }, [open, kind, id, status]);
 
-  const uses = history.state === "ready" ? splitUses(status, history.cycles) : { current: null, previous: null };
+  const uses = history.state === "ready" ? splitUses(status, history.cycles) : { current: null, previous: [] };
   const tone = machine ? statusTone(machine) : null;
 
   return (
@@ -79,7 +79,17 @@ export function MachineDetail({ machine, kind, onClose }: MachineDetailProps) {
           {history.state === "ready" && (
             <section className="detail-section" aria-labelledby="detail-previous">
               <h3 id="detail-previous">이전 사용</h3>
-              {uses.previous ? <UseSummary cycle={uses.previous} /> : <p className="detail-note">최근 30일 동안 기록이 없어요.</p>}
+              {uses.previous.length > 0 ? (
+                <ul className="detail-uses">
+                  {uses.previous.slice(0, PREVIOUS_LIMIT).map((cycle) => (
+                    <li key={cycle.startedAt}>
+                      <PreviousUse cycle={cycle} />
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="detail-note">최근 30일 동안 기록이 없어요.</p>
+              )}
             </section>
           )}
         </div>
@@ -139,17 +149,33 @@ function NowSection({ machine, current }: NowSectionProps) {
   );
 }
 
-interface UseSummaryProps {
+/** How many previous uses the pop-up lists. */
+const PREVIOUS_LIMIT = 5;
+
+interface PreviousUseProps {
   cycle: Cycle;
 }
 
-/** A finished use: when, how long, how it ended, and its timeline. */
-function UseSummary({ cycle }: UseSummaryProps) {
+/**
+ * One finished use, closed: a line with when it ran, how long and how it ended.
+ * Opening it shows that use's details and timeline.
+ */
+function PreviousUse({ cycle }: PreviousUseProps) {
   const end = cycle.endedAt ?? cycle.finishedAt;
   const minutes = minutesBetween(cycle.startedAt, end);
 
   return (
-    <>
+    <details className="detail-use">
+      <summary>
+        <span className="detail-use-when">
+          {dateTime(cycle.startedAt)}
+          {end && ` – ${timeOnly(end)}`}
+        </span>
+        <span className="detail-use-length">{minutes !== null ? duration(minutes) : ""}</span>
+        <span className="detail-use-outcome" data-outcome={cycle.outcome}>
+          {OUTCOME_LABELS[cycle.outcome]}
+        </span>
+      </summary>
       <dl className="facts">
         <div>
           <dt>시작</dt>
@@ -164,12 +190,18 @@ function UseSummary({ cycle }: UseSummaryProps) {
           <dd>{minutes !== null ? duration(minutes) : "—"}</dd>
         </div>
         <div>
-          <dt>결과</dt>
-          <dd data-outcome={cycle.outcome}>{OUTCOME_LABELS[cycle.outcome]}</dd>
+          <dt>코스</dt>
+          <dd>{cycle.course ?? "—"}</dd>
         </div>
+        {cycle.extendedMinutes > 0 && (
+          <div>
+            <dt>늘어난 시간</dt>
+            <dd>+{cycle.extendedMinutes}분</dd>
+          </div>
+        )}
       </dl>
       <Timeline cycle={cycle} />
-    </>
+    </details>
   );
 }
 

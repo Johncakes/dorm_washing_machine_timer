@@ -1065,6 +1065,84 @@ dialog#machine-detail {
   color: var(--red);
 }
 
+/* Previous uses: one closed line each, opening to that use's details. */
+.detail-uses {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.detail-use {
+  border-radius: 10px;
+  background: var(--bg);
+}
+
+.detail-use summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  list-style: none;
+}
+
+.detail-use summary::-webkit-details-marker {
+  display: none;
+}
+
+/* A chevron that turns when the use is open. */
+.detail-use summary::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  margin-left: 4px;
+  border-right: 2px solid var(--muted);
+  border-bottom: 2px solid var(--muted);
+  transform: rotate(45deg) translateY(-2px);
+  transition: transform 0.15s;
+}
+
+.detail-use[open] summary::after {
+  transform: rotate(-135deg) translateY(-2px);
+}
+
+.detail-use-when {
+  font-weight: 700;
+}
+
+.detail-use-length {
+  color: var(--muted);
+}
+
+.detail-use-outcome {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--sub);
+}
+
+.detail-use-outcome[data-outcome="completed"] {
+  color: var(--green);
+}
+
+.detail-use-outcome[data-outcome="stopped"] {
+  color: var(--red);
+}
+
+.detail-use[open] > .facts,
+.detail-use[open] > .detail-timeline {
+  margin-right: 12px;
+  margin-left: 12px;
+}
+
+.detail-use[open] > .detail-timeline {
+  padding-bottom: 12px;
+}
+
 .detail-timeline {
   display: grid;
   gap: 6px;
