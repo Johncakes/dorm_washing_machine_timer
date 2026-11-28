@@ -1,64 +1,48 @@
-import { STATUS_LABELS, courseLine, isNumber, machineAriaLabel, machineName, sourceLabel } from "@/lib/laundry/format";
+import { elapsedFraction, isProblem, isSoon, isTimed, machineLabel, statusWord } from "@/lib/laundry/format";
 import type { Machine, MachineKind } from "@/lib/laundry/types";
-import { MachineClock } from "./MachineClock";
-import { ModelIcon, VentIcon } from "./icons";
+import { UnlinkIcon } from "./icons";
 
 interface MachineCardProps {
   machine: Machine;
   kind: MachineKind;
-  exampleMode: boolean;
-  onSelect: (id: number) => void;
 }
 
-/** One washer or dryer, drawn as an appliance front with its clock-face door. */
-export function MachineCard({ machine, kind, exampleMode, onSelect }: MachineCardProps) {
-  const running = machine.status === "running";
+/**
+ * One square card: the machine number, the minutes left in blue while it runs, and a
+ * short status word at the bottom ("비어 있음", "02:35 종료", "곧 끝나요"). Only a
+ * machine finishing soon is filled; nothing on the card looks like a button.
+ */
+export function MachineCard({ machine, kind }: MachineCardProps) {
+  const label = machineLabel(machine, kind);
+  const elapsed = elapsedFraction(machine);
+  const word = statusWord(machine);
+  const tone = machine.status === "ready" ? "free" : isProblem(machine) ? "problem" : null;
 
   return (
-    <article className="machine-unit" data-status={machine.status}>
-      <div className="machine-label">
-        <h3 className="machine-number">{machineName(kind, machine.id)}</h3>
-        <span className="state-chip">
-          <span className="status-dot" aria-hidden="true" />
-          {STATUS_LABELS[machine.status]}
+    <li className="card" data-status={machine.status} data-soon={isSoon(machine) || undefined} aria-label={label} title={label}>
+      <span className="card-number">{machine.id}</span>
+
+      {isTimed(machine) && (
+        <span className="card-time">
+          {machine.remaining}
+          <small>분</small>
         </span>
-      </div>
-      <button
-        className="appliance"
-        type="button"
-        aria-label={machineAriaLabel(machine, kind, exampleMode)}
-        onClick={() => onSelect(machine.id)}
-      >
-        <span className="control-panel" aria-hidden="true">
-          <span className="dispenser">
-            <i />
-            <i />
-          </span>
-          <span className="panel-right">
-            <i className="dial-knob" />
-            <i className="power-light" />
-          </span>
+      )}
+
+      {machine.status === "unknown" && (
+        <span className="card-unlink">
+          <UnlinkIcon />
         </span>
-        <div className="machine-body">
-          <MachineClock machine={machine} />
-          <p className="machine-course">{courseLine(machine, kind)}</p>
-          <span className="machine-bottom" aria-hidden="true">
-            <span className="model-type">
-              <ModelIcon kind={kind} />
-              {kind === "dryer" ? "DRYER" : "WASHER"}
-            </span>
-            <VentIcon />
-          </span>
-        </div>
-      </button>
-      <p className="machine-caption">
-        {running && isNumber(machine.progress) && (
-          <>
-            진행률 <strong>{machine.progress}%</strong> <span aria-hidden="true">·</span>{" "}
-          </>
-        )}
-        {sourceLabel(machine)}
-      </p>
-    </article>
+      )}
+
+      {word && (
+        <span className="card-word" data-tone={tone ?? undefined}>
+          {tone && <span className="card-dot" aria-hidden="true" />}
+          {word}
+        </span>
+      )}
+
+      {machine.status === "running" && elapsed !== null && <span className="card-progress" style={{ inlineSize: `${elapsed * 100}%` }} />}
+    </li>
   );
 }

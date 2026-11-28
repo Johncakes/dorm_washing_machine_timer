@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useReducer } from "react";
 import { laundryApi } from "@/lib/laundry/api-client";
-import type { LivePhase } from "@/lib/laundry/connection-copy";
 import { POLL_INTERVAL_MS, type ApiError, type LiveMachineState } from "@/lib/laundry/types";
 import { usePageVisible } from "./usePageVisible";
+
+export type LivePhase = "disconnected" | "connected" | "error" | "expired";
 
 export interface Feedback {
   message: string;
@@ -85,9 +86,9 @@ const markUnavailable = (machines: readonly LiveMachineState[]): LiveMachineStat
 
 function connectedMessage(machines: readonly LiveMachineState[]): string {
   const unread = machines.filter((m) => m.status === "unavailable").length;
-  const base = `기기 ${machines.length}대 연결을 확인했어요. 이제 10초마다 실제 상태를 확인합니다.`;
+  const base = `${machines.length}대 연결됨`;
 
-  return unread ? `${base} 그중 ${unread}대는 아직 상태를 받지 못했어요.` : base;
+  return unread ? `${base} · ${unread}대 확인 불가` : base;
 }
 
 function reducer(state: State, action: Action): State {
@@ -191,13 +192,16 @@ export function useLiveConnection() {
     };
   }, [state.active, visible]);
 
-  const connect = useCallback(async (token: string) => {
+  /** Resolves true once connected. */
+  const connect = useCallback(async (token: string): Promise<boolean> => {
     dispatch({ type: "connecting" });
 
     const result = await laundryApi.connect(token);
 
     if (result.ok) dispatch({ type: "connected", machines: result.data.machines });
     else dispatch({ type: "connectFailed", error: result.error });
+
+    return result.ok;
   }, []);
 
   const disconnect = useCallback(async () => {
@@ -211,7 +215,7 @@ export function useLiveConnection() {
 
   const setFeedback = useCallback((feedback: Feedback | null) => dispatch({ type: "feedback", feedback }), []);
 
-  return { ...state, liveCount: state.liveMachines.length, visible, connect, disconnect, setFeedback };
+  return { ...state, visible, connect, disconnect, setFeedback };
 }
 
 export type LiveConnection = ReturnType<typeof useLiveConnection>;

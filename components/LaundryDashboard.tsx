@@ -2,91 +2,81 @@
 
 import { useState } from "react";
 import { useLiveConnection } from "@/hooks/useLiveConnection";
-import { badge, bannerText, recordLabel, summaryMode, syncText } from "@/lib/laundry/connection-copy";
-import { KIND_LABELS } from "@/lib/laundry/format";
-import { EXAMPLE_MACHINES, withLiveMachines } from "@/lib/laundry/machines";
-import type { MachineKind } from "@/lib/laundry/types";
+import { useNow } from "@/hooks/useNow";
+import { KIND_LABELS, areaSummary, relativeTime } from "@/lib/laundry/format";
+import { AREAS, LIVE_AREA, ROW_KINDS, unconnectedMachines, withLiveMachines } from "@/lib/laundry/machines";
 import { ConnectionDialog } from "./ConnectionDialog";
-import { Header } from "./Header";
-import { Intro } from "./Intro";
-import { MachineDetailDialog } from "./MachineDetailDialog";
-import { MachineGrid } from "./MachineGrid";
-import { MachineTabs } from "./MachineTabs";
-import { PreviewNote } from "./PreviewNote";
-import { QuickLook } from "./QuickLook";
-import { ReadingGuide } from "./ReadingGuide";
-import { StatusSummary } from "./StatusSummary";
-import { ChevronIcon } from "./icons";
+import { MachineCard } from "./MachineCard";
 
-/** The whole dashboard: owns UI state (tab, example mode, dialogs) and wires in the live connection. */
+/** One screen: each area answers "what's free?" first, then shows every machine. */
 export function LaundryDashboard() {
   const live = useLiveConnection();
-  const [kind, setKind] = useState<MachineKind>("washer");
-  const [exampleToggle, setExampleToggle] = useState(false);
-  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const now = useNow();
   const [connectionOpen, setConnectionOpen] = useState(false);
 
-  // Examples are never shown over live data.
-  const exampleMode = exampleToggle && !live.active;
-  const machines = (exampleMode ? EXAMPLE_MACHINES : withLiveMachines(live.liveMachines))[kind];
-  const selected = machines.find((m) => m.id === selectedId) ?? null;
-  const connectedMachine = !exampleMode && live.active ? (machines.find((m) => m.live) ?? null) : null;
-  const status = badge(live);
+  const liveMachines = withLiveMachines(live.liveMachines);
+  const empty = unconnectedMachines();
+  const connected = live.active && live.phase === "connected";
+  const problem = live.phase === "error" || live.phase === "expired";
+  const updated = relativeTime(live.lastChecked, now);
 
   const openConnection = () => {
-    live.setFeedback(live.active ? { message: "이 브라우저에서는 연결된 상태예요.", success: false } : null);
+    live.setFeedback(null);
     setConnectionOpen(true);
   };
 
   return (
     <>
-      <a className="skip-link" href="#machines">
-        기기 현황으로 바로 가기
-      </a>
-      <div className="page">
-        <Header badgeText={status.text} badgeTone={status.tone} connected={live.active} onOpenConnection={openConnection} />
-        <main>
-          <Intro
-            aside={
-              <QuickLook
-                machines={machines}
-                kind={kind}
-                connectedMachine={connectedMachine}
-                recordLabel={recordLabel(exampleMode, live.active)}
-              />
-            }
-          />
-          <PreviewNote
-            text={bannerText(live)}
-            exampleMode={exampleMode}
-            showToggle={!live.active}
-            onToggleExamples={() => setExampleToggle((on) => !on)}
-          />
-          <section className="laundry-section" aria-labelledby="section-title">
-            <div className="section-heading">
-              <MachineTabs selected={kind} onSelect={setKind} />
-              <p className="section-meta">
-                각 기기를 누르면 자세히 볼 수 있어요
-                <ChevronIcon x={5} />
-              </p>
-            </div>
-            <h2 className="visually-hidden" id="section-title">
-              {KIND_LABELS[kind]} 현황
-            </h2>
-            <StatusSummary machines={machines} mode={summaryMode(exampleMode, live.active)} />
-            <MachineGrid machines={machines} kind={kind} exampleMode={exampleMode} onSelect={setSelectedId} />
-            <ReadingGuide />
-          </section>
-          <p className="live-sync" role="status" aria-live="polite">
-            {syncText(live)}
+      <main className="board">
+        <header className="bar">
+          <h1 className="brand">경기푸른미래관 세탁 모니터링</h1>
+          <button
+            type="button"
+            className="status"
+            data-state={connected ? "connected" : problem ? "problem" : "off"}
+            onClick={openConnection}
+            aria-label={connected ? `${updated ?? ""} 업데이트됨. 연결 관리` : "SmartThings 연결"}
+          >
+            {(connected || problem) && <span className="status-dot" aria-hidden="true" />}
+            {connected ? (updated ?? "연결됨") : problem ? "확인 필요" : "연결"}
+          </button>
+        </header>
+
+        {live.notice && (
+          <p className="notice" role="status">
+            {live.notice}
           </p>
-          <footer className="footer">
-            <p>작동이 끝났어도 세탁물이 남아 있을 수 있어요.</p>
-            <span>율곡관 스마트 세탁실 · 로컬 연결 테스트</span>
-          </footer>
-        </main>
-      </div>
-      <MachineDetailDialog machine={selected} kind={kind} exampleMode={exampleMode} onClose={() => setSelectedId(null)} />
+        )}
+
+        <div className="areas">
+          {AREAS.map((area) => {
+            const machines = area.name === LIVE_AREA ? liveMachines : empty;
+
+            return (
+              <section key={area.name} className="area" aria-labelledby={`area-${area.name}`}>
+                <div className="area-head">
+                  <h2 className="area-title" id={`area-${area.name}`}>
+                    {area.name}
+                    <small>({area.group})</small>
+                  </h2>
+                  <p className="area-summary">{areaSummary(machines)}</p>
+                </div>
+                {ROW_KINDS.map((kind) => (
+                  <div key={kind} className="row">
+                    <span className="row-label">{KIND_LABELS[kind]}</span>
+                    <ol className="cards">
+                      {machines[kind].map((machine) => (
+                        <MachineCard key={machine.id} machine={machine} kind={kind} />
+                      ))}
+                    </ol>
+                  </div>
+                ))}
+              </section>
+            );
+          })}
+        </div>
+      </main>
+
       <ConnectionDialog
         open={connectionOpen}
         onClose={() => setConnectionOpen(false)}
