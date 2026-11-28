@@ -41,3 +41,6 @@ yarn-error.log*
 /.next/
 /out/
 next-env.d.ts
+
+# Usage log (SQLite)
+/data/

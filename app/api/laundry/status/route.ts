@@ -1,11 +1,15 @@
 import { POLL_INTERVAL_MS, type StatusResponse } from "@/lib/laundry/types";
 import { guard } from "@/lib/server/guard";
 import { apiError, json, upstreamErrorResponse } from "@/lib/server/responses";
+import { latestReading } from "@/lib/server/poller";
 import { clearedSessionCookie, loadSession } from "@/lib/server/session";
 import { UpstreamError, readMachineStatuses } from "@/lib/server/smartthings";
 import { cachedStatus } from "@/lib/server/status-cache";
 
-/** Current state of every machine found at connect. Reads Samsung at most once per cache window per session. */
+/**
+ * Current state of every machine found at connect. Uses the server poller's latest
+ * reading when it is fresh; otherwise reads Samsung at most once per cache window per session.
+ */
 export async function GET(request: Request) {
   const ctx = guard(request);
 
@@ -20,7 +24,8 @@ export async function GET(request: Request) {
   }
 
   try {
-    const machines = await cachedStatus(session.id, () => readMachineStatuses(session.token, session.machines));
+    const machines =
+      latestReading(session.machines) ?? (await cachedStatus(session.id, () => readMachineStatuses(session.token, session.machines)));
 
     return json<StatusResponse>({ connected: true, machines, pollIntervalMs: POLL_INTERVAL_MS });
   } catch (error) {

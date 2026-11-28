@@ -2,6 +2,7 @@ import { ConnectRequestSchema } from "@/lib/laundry/schemas";
 import { POLL_INTERVAL_MS, type StatusResponse } from "@/lib/laundry/types";
 import { guard } from "@/lib/server/guard";
 import { apiError, json, upstreamErrorResponse } from "@/lib/server/responses";
+import { adoptToken } from "@/lib/server/poller";
 import { SESSION_MAX_AGE_SECONDS, sealSession, sessionCookie } from "@/lib/server/session";
 import { UpstreamError, discoverMachines, readMachineStatuses } from "@/lib/server/smartthings";
 import { rememberStatus } from "@/lib/server/status-cache";
@@ -29,7 +30,8 @@ async function readToken(request: Request): Promise<string | null> {
 
 /**
  * Finds the token's washers and dryers, checks they can be read, and stores the
- * token with the machine numbering in an encrypted cookie.
+ * token with the machine numbering in an encrypted cookie. The server poller also
+ * takes the token, replacing any earlier one, so usage keeps being logged.
  */
 export async function POST(request: Request) {
   const ctx = guard(request, { mutation: true });
@@ -57,6 +59,8 @@ export async function POST(request: Request) {
 
     const cookie = sessionCookie(await sealSession(session, ctx.sessionKey), ctx.secure);
     rememberStatus(session.id, machines);
+    // The server keeps logging with this token after the browser closes.
+    await adoptToken(token, devices, machines);
 
     return json<StatusResponse>({ connected: true, machines, pollIntervalMs: POLL_INTERVAL_MS }, 200, {
       "Set-Cookie": cookie,

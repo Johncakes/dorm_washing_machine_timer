@@ -105,6 +105,27 @@ export const DeviceStatusSchema = z
   })
   .catch({});
 
+/** One attribute exactly as Samsung sent it, for the change log. */
+const RawAttributeSchema = z.object({
+  value: z.json().optional().catch(null),
+  unit: z.string().optional().catch(undefined),
+  timestamp: z.string().optional().catch(undefined),
+});
+
+/**
+ * `GET /devices/{id}/status` kept whole: component → capability → attribute.
+ * A malformed part becomes empty instead of failing the reading.
+ */
+export const RawStatusSchema = z
+  .object({
+    components: z
+      .record(z.string(), z.record(z.string(), z.record(z.string(), RawAttributeSchema.nullable().catch(null)).catch({})).catch({}))
+      .catch({}),
+  })
+  .catch({ components: {} });
+
+export type RawStatus = z.infer<typeof RawStatusSchema>;
+
 /** `GET /devices/{id}/health`. */
 export const DeviceHealthSchema = z.object({ state: z.string().optional().catch(undefined) }).catch({});
 
@@ -424,18 +445,30 @@ export async function discoverMachines(token: string): Promise<DeviceEntry[]> {
 
 // --- Reading ----------------------------------------------------------------
 
+/** One machine's reading: the dashboard state plus what Samsung actually sent. */
+export interface DeviceReading {
+  device: DeviceEntry;
+  state: LiveMachineState;
+  /** Null when the read failed and `state` is an "unavailable" placeholder. */
+  raw: RawStatus | null;
+  /** Health state ("ONLINE", "OFFLINE"), or null when unknown. */
+  health: string | null;
+}
+
 /** Reads one machine. Health is optional: if it fails, the device is assumed online. */
-async function readDevice(device: DeviceEntry, token: string, checkedAt: string): Promise<LiveMachineState> {
-  const [status, health] = await Promise.all([
-    samsungGet(device.deviceId, "/status", token, DeviceStatusSchema),
+async function readDevice(device: DeviceEntry, token: string, checkedAt: string): Promise<DeviceReading> {
+  const [raw, health] = await Promise.all([
+    samsungGet(device.deviceId, "/status", token, RawStatusSchema),
     cachedHealth(device.deviceId, () => samsungGet(device.deviceId, "/health", token, DeviceHealthSchema).catch(() => null)),
   ]);
 
-  return normalizeStatus(device, status, health, checkedAt);
+  const state = normalizeStatus(device, DeviceStatusSchema.parse(raw), health, checkedAt);
+
+  return { device, state, raw, health: health?.state ?? null };
 }
 
 /** Reads one machine, returning its failure instead of throwing so the others still count. */
-async function settle(device: DeviceEntry, token: string, checkedAt: string): Promise<LiveMachineState | UpstreamError> {
+async function settle(device: DeviceEntry, token: string, checkedAt: string): Promise<DeviceReading | UpstreamError> {
   try {
     return await readDevice(device, token, checkedAt);
   } catch (error) {
@@ -477,7 +510,7 @@ const TOKEN_WIDE_STATUSES = [401, 402, 429];
  * "unavailable". Token-wide failures (expired, plan, rate limit), or every machine
  * failing, throw one UpstreamError for the caller to map.
  */
-export async function readMachineStatuses(token: string, devices: readonly DeviceEntry[]): Promise<LiveMachineState[]> {
+export async function readMachines(token: string, devices: readonly DeviceEntry[]): Promise<DeviceReading[]> {
   if (devices.length === 0) throw new UpstreamError(404);
 
   const checkedAt = new Date().toISOString();
@@ -496,5 +529,14 @@ export async function readMachineStatuses(token: string, devices: readonly Devic
 
   if (firstError && errors.length === results.length) throw firstError;
 
-  return results.map((result, i) => (result instanceof UpstreamError ? unreadable(devices[i], result, checkedAt) : result));
+  return results.map((result, i) =>
+    result instanceof UpstreamError
+      ? { device: devices[i], state: unreadable(devices[i], result, checkedAt), raw: null, health: null }
+      : result,
+  );
+}
+
+/** Like `readMachines`, but only the dashboard states. */
+export async function readMachineStatuses(token: string, devices: readonly DeviceEntry[]): Promise<LiveMachineState[]> {
+  return (await readMachines(token, devices)).map((reading) => reading.state);
 }

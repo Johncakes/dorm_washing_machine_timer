@@ -1,0 +1,114 @@
+import "server-only";
+import { mkdirSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { z } from "zod";
+
+/**
+ * The usage log: a SQLite file on the server.
+ *
+ * - `attribute_state` holds the last value seen for every logged attribute, so each
+ *   poll can tell what changed.
+ * - `attribute_changes` gets one row per change, never one per poll.
+ * - `outages` records stretches with no data (no token, Samsung errors, server down),
+ *   so the log can say "no data from X to Y" instead of leaving a silent gap.
+ * - `machines` maps Samsung device IDs to the number shown on the dashboard.
+ * - `meta` holds small server values: the encrypted token and the last good poll time.
+ */
+const MIGRATIONS = [
+  `
+  CREATE TABLE machines (
+    device_id   TEXT PRIMARY KEY,
+    kind        TEXT NOT NULL CHECK (kind IN ('washer', 'dryer')),
+    number      INTEGER NOT NULL,
+    first_seen  TEXT NOT NULL,
+    last_seen   TEXT NOT NULL
+  );
+
+  CREATE TABLE attribute_state (
+    device_id   TEXT NOT NULL,
+    component   TEXT NOT NULL,
+    capability  TEXT NOT NULL,
+    attribute   TEXT NOT NULL,
+    value       TEXT NOT NULL,
+    samsung_at  TEXT,
+    PRIMARY KEY (device_id, component, capability, attribute)
+  ) WITHOUT ROWID;
+
+  CREATE TABLE attribute_changes (
+    id          INTEGER PRIMARY KEY,
+    device_id   TEXT NOT NULL,
+    component   TEXT NOT NULL,
+    capability  TEXT NOT NULL,
+    attribute   TEXT NOT NULL,
+    value       TEXT NOT NULL,
+    unit        TEXT,
+    samsung_at  TEXT,
+    observed_at TEXT NOT NULL
+  );
+
+  CREATE INDEX attribute_changes_by_device ON attribute_changes (device_id, observed_at);
+
+  CREATE TABLE outages (
+    id          INTEGER PRIMARY KEY,
+    started_at  TEXT NOT NULL,
+    ended_at    TEXT,
+    reason      TEXT NOT NULL
+  );
+
+  CREATE TABLE meta (
+    key         TEXT PRIMARY KEY,
+    value       TEXT NOT NULL
+  ) WITHOUT ROWID;
+  `,
+];
+
+/** Applies any migrations the file hasn't had yet, tracked in `PRAGMA user_version`. */
+export function migrate(db: DatabaseSync) {
+  const version = z
+    .object({ user_version: z.number() })
+    .catch({ user_version: 0 })
+    .parse(db.prepare("PRAGMA user_version").get()).user_version;
+
+  for (let next = version; next < MIGRATIONS.length; next++) {
+    db.exec("BEGIN");
+
+    try {
+      db.exec(MIGRATIONS[next] ?? "");
+      db.exec(`PRAGMA user_version = ${next + 1}`);
+      db.exec("COMMIT");
+    } catch (error) {
+      db.exec("ROLLBACK");
+      throw error;
+    }
+  }
+}
+
+/** Opens (creating if needed) and migrates a database. `:memory:` gives a throwaway one for tests. */
+export function openDatabase(path: string): DatabaseSync {
+  if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
+
+  const db = new DatabaseSync(path);
+
+  db.exec("PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;");
+  migrate(db);
+
+  return db;
+}
+
+/** LAUNDRY_DB_PATH, or `data/laundry.db` in the project directory. */
+// The path is only known at runtime, so the build shouldn't try to trace it.
+export const databasePath = () => resolve(/* turbopackIgnore: true */ process.env.LAUNDRY_DB_PATH || "data/laundry.db");
+
+const MetaRowSchema = z.object({ value: z.string() });
+
+export function readMeta(db: DatabaseSync, key: string): string | null {
+  const row = MetaRowSchema.safeParse(db.prepare("SELECT value FROM meta WHERE key = ?").get(key));
+
+  return row.success ? row.data.value : null;
+}
+
+export function writeMeta(db: DatabaseSync, key: string, value: string | null) {
+  if (value === null) db.prepare("DELETE FROM meta WHERE key = ?").run(key);
+  else db.prepare("INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").run(key, value);
+}

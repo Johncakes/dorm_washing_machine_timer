@@ -36,8 +36,8 @@ declare global {
   var __laundryTempKey: string | undefined;
 }
 
-/** LAUNDRY_SESSION_KEY from .env.local, or a per-process temporary key if it is unset. */
-function sessionKey(): string | null {
+/** LAUNDRY_SESSION_KEY from .env.local, or a per-process temporary key if it is unset. Null if it is set but invalid. */
+export function serverKey(): string | null {
   const configured = process.env.LAUNDRY_SESSION_KEY;
 
   if (configured) return isValidSessionKey(configured) ? configured : null;
@@ -86,15 +86,14 @@ function publicOrigin(request: Request): PublicOrigin {
 export function guard(request: Request, { mutation = false } = {}): Response | RequestContext {
   if (!isAllowedHost(request)) return apiError("LOCAL_ONLY", "이 서버는 이 컴퓨터에서만 사용할 수 있어요.", 403);
 
-  const key = sessionKey();
+  const key = serverKey();
 
   if (!key) return apiError("SERVER_SETUP", "서버 연결 설정이 준비되지 않았어요. LAUNDRY_SESSION_KEY 값을 확인해 주세요.", 503);
 
   const { origin, secure } = publicOrigin(request);
 
   if (mutation) {
-    if (request.headers.get("origin") !== origin)
-      return apiError("ORIGIN_REJECTED", "사이트에서 직접 연결해 주세요.", 403);
+    if (request.headers.get("origin") !== origin) return apiError("ORIGIN_REJECTED", "사이트에서 직접 연결해 주세요.", 403);
 
     if (!request.headers.get("content-type")?.startsWith("application/json"))
       return apiError("CONTENT_TYPE", "올바르지 않은 요청이에요.", 415);

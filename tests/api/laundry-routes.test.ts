@@ -4,9 +4,20 @@ import { POST as disconnect } from "@/app/api/laundry/disconnect/route";
 import { GET as session } from "@/app/api/laundry/session/route";
 import { GET as status } from "@/app/api/laundry/status/route";
 import { LOCAL_USER } from "@/lib/server/guard";
+import { resetPoller } from "@/lib/server/poller";
 import { sealSession } from "@/lib/server/session";
 import { clearStatusCache } from "@/lib/server/status-cache";
-import { SESSION_KEY, SESSION_MACHINES, TOKEN, apiRequest, cookiePair, healthySamsung, mockSamsung, noSamsung, runningWasher } from "../helpers";
+import {
+  SESSION_KEY,
+  SESSION_MACHINES,
+  TOKEN,
+  apiRequest,
+  cookiePair,
+  healthySamsung,
+  mockSamsung,
+  noSamsung,
+  runningWasher,
+} from "../helpers";
 
 const sealedCookie = async () =>
   `laundry-session=${await sealSession(
@@ -17,6 +28,7 @@ const sealedCookie = async () =>
 beforeEach(() => {
   vi.stubEnv("LAUNDRY_SESSION_KEY", SESSION_KEY);
   clearStatusCache();
+  resetPoller();
 });
 
 describe("request guard", () => {
@@ -27,7 +39,9 @@ describe("request guard", () => {
     expect((await session(apiRequest("session", { base: "http://evil.test" }))).status).toBe(403);
 
     const noJson = new Request("http://localhost:3000/api/laundry/connect", {
-      method: "POST", headers: { host: "localhost:3000", origin: "http://localhost:3000", "content-type": "text/plain" }, body: "{}",
+      method: "POST",
+      headers: { host: "localhost:3000", origin: "http://localhost:3000", "content-type": "text/plain" },
+      body: "{}",
     });
 
     expect((await connect(noJson)).status).toBe(415);
@@ -100,9 +114,20 @@ describe("connect → status → disconnect", () => {
     let remaining = 96;
 
     const fetch = mockSamsung((url) =>
-      Response.json(url.endsWith("/health") ? { state: "ONLINE" } : {
-        components: { main: { "samsungce.washerOperatingState": { ...runningWasher.components?.main?.["samsungce.washerOperatingState"], remainingTime: { value: remaining } } } },
-      }),
+      Response.json(
+        url.endsWith("/health")
+          ? { state: "ONLINE" }
+          : {
+              components: {
+                main: {
+                  "samsungce.washerOperatingState": {
+                    ...runningWasher.components?.main?.["samsungce.washerOperatingState"],
+                    remainingTime: { value: remaining },
+                  },
+                },
+              },
+            },
+      ),
     );
 
     expect((await (await status(apiRequest("status", { cookie }))).json()).machines[0].remaining).toBe(96);

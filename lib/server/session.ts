@@ -1,5 +1,6 @@
 import "server-only";
 import { z } from "zod";
+import { isValidSessionKey, openText, sealText } from "./crypto";
 import { DeviceEntrySchema, MAX_MACHINES } from "./devices";
 
 /** Session stored, encrypted, in the browser cookie. */
@@ -23,54 +24,25 @@ const PLAIN_COOKIE = "laundry-session";
 
 // Binds ciphertexts to this purpose so they can't be replayed as another kind of value.
 // v3 stores the discovered machines, so older cookies no longer open.
-const AAD = new TextEncoder().encode("laundry-session/v3");
+const PURPOSE = "laundry-session/v3";
 const MAX_COOKIE_LENGTH = 3800;
 
-/** A session key is 32 bytes as 64 lowercase hex characters. */
-export const isValidSessionKey = (key: string | undefined): boolean => key !== undefined && /^[0-9a-f]{64}$/.test(key);
+export { isValidSessionKey };
 
-function base64url(bytes: Uint8Array): string {
-  return Buffer.from(bytes).toString("base64url");
-}
-
-function fromBase64url(value: string): Uint8Array<ArrayBuffer> {
-  return new Uint8Array(Buffer.from(value, "base64url"));
-}
-
-async function importKey(secret: string): Promise<CryptoKey> {
-  if (!isValidSessionKey(secret)) throw new Error("Invalid LAUNDRY_SESSION_KEY");
-
-  return crypto.subtle.importKey("raw", Buffer.from(secret, "hex"), "AES-GCM", false, ["encrypt", "decrypt"]);
-}
-
-export async function sealSession(session: Session, secret: string): Promise<string> {
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const plain = new TextEncoder().encode(JSON.stringify(session));
-  const cipher = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: AAD }, await importKey(secret), plain);
-
-  return `${base64url(iv)}.${base64url(new Uint8Array(cipher))}`;
+export function sealSession(session: Session, secret: string): Promise<string> {
+  return sealText(JSON.stringify(session), secret, PURPOSE);
 }
 
 /** Returns the session only if it decrypts, belongs to `userId`, and hasn't expired. */
-export async function openSession(
-  value: string | undefined,
-  secret: string,
-  userId: string,
-  now = Date.now(),
-): Promise<Session | null> {
+export async function openSession(value: string | undefined, secret: string, userId: string, now = Date.now()): Promise<Session | null> {
+  if (!value || value.length > MAX_COOKIE_LENGTH) return null;
+
+  const plain = await openText(value, secret, PURPOSE);
+
+  if (plain === null) return null;
+
   try {
-    if (!value || value.length > MAX_COOKIE_LENGTH) return null;
-    const [iv, cipher, ...rest] = value.split(".");
-
-    if (rest.length || !iv || !cipher) return null;
-
-    const plain = await crypto.subtle.decrypt(
-      { name: "AES-GCM", iv: fromBase64url(iv), additionalData: AAD },
-      await importKey(secret),
-      fromBase64url(cipher),
-    );
-
-    const parsed = SessionSchema.safeParse(JSON.parse(new TextDecoder().decode(plain)));
+    const parsed = SessionSchema.safeParse(JSON.parse(plain));
 
     if (!parsed.success) return null;
 
@@ -105,9 +77,6 @@ export function readSessionCookie(request: Request, secure: boolean): string | u
 }
 
 /** Decrypts the session cookie on `request`, or returns null if there is no valid session. */
-export function loadSession(
-  request: Request,
-  ctx: { secure: boolean; sessionKey: string; userId: string },
-): Promise<Session | null> {
+export function loadSession(request: Request, ctx: { secure: boolean; sessionKey: string; userId: string }): Promise<Session | null> {
   return openSession(readSessionCookie(request, ctx.secure), ctx.sessionKey, ctx.userId);
 }

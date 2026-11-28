@@ -1,0 +1,251 @@
+import "server-only";
+import type { DatabaseSync } from "node:sqlite";
+import { z } from "zod";
+import { POLL_INTERVAL_MS, type LiveMachineState } from "@/lib/laundry/types";
+import { isValidSessionKey, openText, sealText } from "./crypto";
+import { databasePath, openDatabase, readMeta, writeMeta } from "./db";
+import { DeviceEntrySchema, type DeviceEntry } from "./devices";
+import { serverKey } from "./guard";
+import { type OutageReason, currentOutage, endOutage, recordReadings, startOutage } from "./recorder";
+import { UpstreamError, readMachines } from "./smartthings";
+
+/**
+ * Reads every machine on a fixed schedule, whether or not anyone has the dashboard
+ * open, and logs what changed. The token comes from the last successful connect and
+ * is kept encrypted in the database so a restart doesn't lose it. Samsung personal
+ * tokens last 24 hours, so it has to be replaced daily.
+ */
+
+const TOKEN_PURPOSE = "laundry-poller-token/v1";
+const TOKEN_LIFETIME_MS = 24 * 60 * 60 * 1000;
+
+/** A reading is reused by the dashboard only while it is this fresh. */
+const SNAPSHOT_MAX_AGE_MS = POLL_INTERVAL_MS * 2;
+
+/** Without a good poll for this long before startup, the server was down. */
+const RESTART_GAP_MS = POLL_INTERVAL_MS * 3;
+
+const PLAN_PAUSE_MS = 5 * 60_000;
+
+interface PollerState {
+  db: DatabaseSync | null;
+  token: string | null;
+  /** When the current token was connected. It expires 24 hours after Samsung issued it, at the latest. */
+  tokenSetAt: string | null;
+  devices: DeviceEntry[];
+  timer: ReturnType<typeof setInterval> | null;
+  latest: { states: LiveMachineState[]; at: number } | null;
+  pausedUntil: number;
+  busy: boolean;
+}
+
+declare global {
+  // On globalThis so the instrumentation hook and every route bundle share one poller.
+  var __laundryPoller: PollerState | undefined;
+}
+
+const state: PollerState = (globalThis.__laundryPoller ??= {
+  db: null,
+  token: null,
+  tokenSetAt: null,
+  devices: [],
+  timer: null,
+  latest: null,
+  pausedUntil: 0,
+  busy: false,
+});
+
+/** The configured key, or null. A temporary per-process key is useless after a restart, so the token isn't stored with one. */
+function persistentKey(): string | null {
+  const key = process.env.LAUNDRY_SESSION_KEY;
+
+  return isValidSessionKey(key) && key === serverKey() ? key : null;
+}
+
+async function saveToken(db: DatabaseSync) {
+  const key = persistentKey();
+  const sealed = key && state.token ? await sealText(state.token, key, TOKEN_PURPOSE) : null;
+
+  writeMeta(db, "token", sealed);
+  writeMeta(db, "token_set_at", sealed ? state.tokenSetAt : null);
+  writeMeta(db, "devices", sealed ? JSON.stringify(state.devices) : null);
+}
+
+async function loadToken(db: DatabaseSync) {
+  const key = persistentKey();
+  const sealed = readMeta(db, "token");
+  const setAt = readMeta(db, "token_set_at");
+
+  if (!key || !sealed || !setAt || Date.parse(setAt) + TOKEN_LIFETIME_MS < Date.now()) return;
+
+  const token = await openText(sealed, key, TOKEN_PURPOSE);
+  const devices = z.array(DeviceEntrySchema).safeParse(JSON.parse(readMeta(db, "devices") ?? "[]"));
+
+  if (!token || !devices.success || devices.data.length === 0) return;
+
+  state.token = token;
+  state.tokenSetAt = setAt;
+  state.devices = devices.data;
+}
+
+function forgetToken(reason: OutageReason) {
+  state.token = null;
+  state.tokenSetAt = null;
+  state.latest = null;
+
+  if (state.db) {
+    void saveToken(state.db);
+    startOutage(state.db, reason, new Date().toISOString());
+  }
+}
+
+/** Logging problems are reported but never stop the dashboard from getting readings. */
+function logSafely(work: (db: DatabaseSync) => void) {
+  if (!state.db) return;
+
+  try {
+    work(state.db);
+  } catch (error) {
+    console.error("[laundry] usage log write failed:", error);
+  }
+}
+
+function failureReason(status: number): OutageReason {
+  if (status === 402) return "plan_required";
+
+  if (status === 429) return "rate_limited";
+
+  return "upstream_error";
+}
+
+/** One poll. Skipped while a previous one is still running or after a rate limit. */
+export async function pollOnce(now = Date.now()) {
+  if (state.busy || now < state.pausedUntil) return;
+
+  const at = new Date(now).toISOString();
+
+  if (!state.token) {
+    logSafely((db) => startOutage(db, "no_token", at));
+
+    return;
+  }
+
+  state.busy = true;
+
+  try {
+    const readings = await readMachines(state.token, state.devices);
+    const observedAt = readings[0]?.state.checkedAt ?? at;
+
+    state.latest = { states: readings.map((reading) => reading.state), at: Date.parse(observedAt) };
+
+    logSafely((db) => {
+      recordReadings(db, readings, observedAt);
+      endOutage(db, observedAt);
+      writeMeta(db, "last_poll_ok", observedAt);
+    });
+  } catch (error) {
+    const failure = error instanceof UpstreamError ? error : new UpstreamError(503);
+
+    if (failure.status === 401) {
+      forgetToken("token_expired");
+
+      return;
+    }
+
+    if (failure.status === 429) state.pausedUntil = now + failure.retryAfter * 1000;
+
+    if (failure.status === 402) state.pausedUntil = now + PLAN_PAUSE_MS;
+
+    logSafely((db) => startOutage(db, failureReason(failure.status), at));
+  } finally {
+    state.busy = false;
+  }
+}
+
+/**
+ * Hands the poller a token that just connected, with the machines it found and
+ * their first reading. Replaces any earlier token.
+ */
+export async function adoptToken(token: string, devices: readonly DeviceEntry[], states: LiveMachineState[]) {
+  state.token = token;
+  state.tokenSetAt = new Date().toISOString();
+  state.devices = [...devices];
+  state.pausedUntil = 0;
+  state.latest = { states, at: Date.now() };
+
+  if (state.db) await saveToken(state.db).catch((error) => console.error("[laundry] could not store the token:", error));
+}
+
+const sameMachines = (a: readonly DeviceEntry[], b: readonly LiveMachineState[]) =>
+  a.length === b.length && a.every((device, i) => b[i]?.kind === device.kind && b[i]?.id === device.id);
+
+/**
+ * The poller's latest reading, if it is fresh and covers exactly `devices`, so a
+ * dashboard request doesn't have to ask Samsung again. Otherwise null.
+ */
+export function latestReading(devices: readonly DeviceEntry[], now = Date.now()): LiveMachineState[] | null {
+  const latest = state.latest;
+
+  // Only a running poller keeps this fresh; otherwise the per-session cache decides.
+  if (!state.timer || !latest || now - latest.at > SNAPSHOT_MAX_AGE_MS) return null;
+
+  const polled = new Set(state.devices.map((device) => device.deviceId));
+
+  if (!devices.every((device) => polled.has(device.deviceId)) || !sameMachines(devices, latest.states)) return null;
+
+  return latest.states;
+}
+
+/** What the server knows about its own token, for an expiry warning. */
+export function pollerStatus() {
+  const setAt = state.tokenSetAt;
+
+  return {
+    polling: state.token !== null,
+    logging: state.db !== null,
+    tokenSetAt: setAt,
+    /** The token expires 24 hours after Samsung issued it, so no later than this. */
+    tokenExpiresBy: setAt ? new Date(Date.parse(setAt) + TOKEN_LIFETIME_MS).toISOString() : null,
+  };
+}
+
+/** Opens the log and starts polling. Safe to call again: a dev-server reload restarts the timer. */
+export async function startPoller(path = databasePath()) {
+  if (!state.db) {
+    try {
+      state.db = openDatabase(path);
+    } catch (error) {
+      console.error(`[laundry] could not open the usage log at ${path}; polling continues without logging:`, error);
+    }
+  }
+
+  const db = state.db;
+
+  if (db && !state.token) await loadToken(db).catch((error) => console.error("[laundry] could not load the stored token:", error));
+
+  logSafely((log) => {
+    const lastOk = readMeta(log, "last_poll_ok");
+
+    // An outage already open (say, no token) simply continues through the downtime.
+    if (lastOk && !currentOutage(log) && Date.now() - Date.parse(lastOk) > RESTART_GAP_MS) startOutage(log, "server_stopped", lastOk);
+  });
+
+  if (state.timer) clearInterval(state.timer);
+
+  state.timer = setInterval(() => void pollOnce(), POLL_INTERVAL_MS);
+  state.timer.unref();
+  void pollOnce();
+}
+
+/** Test helper. Stops the timer and forgets everything, closing the database. */
+export function resetPoller() {
+  if (state.timer) clearInterval(state.timer);
+
+  state.db?.close();
+  Object.assign(state, { db: null, token: null, tokenSetAt: null, devices: [], timer: null, latest: null, pausedUntil: 0, busy: false });
+}
+
+/** Test helper. Uses `db` for logging without starting the timer. */
+export function usePollerDatabase(db: DatabaseSync) {
+  state.db = db;
+}
