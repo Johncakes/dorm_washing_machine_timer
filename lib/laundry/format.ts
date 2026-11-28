@@ -3,7 +3,7 @@ import type { Machine, MachineKind, MachineStatus } from "./types";
 
 export const STATUS_LABELS: Record<MachineStatus, string> = {
   running: "사용 중",
-  ready: "비어 있음",
+  ready: "사용 가능",
   paused: "일시정지",
   unavailable: "확인 필요",
   unknown: "연결 안 됨",
@@ -80,7 +80,7 @@ export function areaSummary(machines: Record<MachineKind, Machine[]>): string {
 
   if (washers + dryers === 0) return "모두 사용 중이에요";
 
-  return `세탁기 ${washers} · 건조기 ${dryers} 비어 있어요`;
+  return `세탁기 ${washers} · 건조기 ${dryers} 사용 가능`;
 }
 
 /** Full description for screen readers and the hover tooltip. */

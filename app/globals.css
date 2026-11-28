@@ -439,8 +439,20 @@ svg {
   background: currentColor;
 }
 
-.card-word[data-tone="free"] {
+/* Free: "사용 가능" in the middle, where a running card shows its minutes. Green
+   stays a dot and a word, never a large shape. */
+.card-free {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: max(4px, 4cqi);
+  font-size: max(11px, 14cqi);
+  font-weight: 700;
+  line-height: 1;
   color: var(--green);
+  white-space: nowrap;
 }
 
 .card-word[data-tone="problem"] {
