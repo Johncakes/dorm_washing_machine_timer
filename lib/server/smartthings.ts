@@ -81,6 +81,9 @@ const ModernDryerSchema = lenient(
 
 const LegacyDryerSchema = lenient(LegacyBaseSchema.extend({ dryerJobState: attribute(z.enum(JOB_PHASES)) }));
 
+/** Current power draw in watts, from the energy meter both kinds report. */
+const PowerReportSchema = lenient(z.object({ powerConsumption: attribute(z.object({ power: z.number().optional().catch(undefined) })) }));
+
 /** `GET /devices/{id}/status`. Anything unexpected parses to an empty reading. */
 export const DeviceStatusSchema = z
   .object({
@@ -92,6 +95,7 @@ export const DeviceStatusSchema = z
             washerOperatingState: LegacyWasherSchema,
             "samsungce.dryerOperatingState": ModernDryerSchema,
             dryerOperatingState: LegacyDryerSchema,
+            powerConsumptionReport: PowerReportSchema,
           })
           .optional()
           .catch(undefined),
@@ -191,6 +195,34 @@ function retrySeconds(response: Response): number {
   return Math.max(10, Math.min(300, wait));
 }
 
+/** A finished cycle left untouched this long, drawing no power, counts as done. */
+export const STALE_FINISH_MS = 10 * 60_000;
+
+const FINISHED_PHASES: ReadonlySet<JobPhase> = new Set(["finish", "finished"]);
+
+/**
+ * Some machines finish a cycle but never switch their operating state back from
+ * "running" (seen on a dryer on 2026-11-28; the SmartThings app said the cycle was
+ * complete). True when the phase says finished or progress is 100, none of the
+ * cycle fields has changed for STALE_FINISH_MS, and the meter shows no power draw.
+ */
+function finishedButStuck({ modern, phase }: Capabilities, power: number | undefined, checkedAt: string): boolean {
+  const progress = modern?.progress?.value;
+
+  if (!(phase && FINISHED_PHASES.has(phase)) && !(progress != null && progress >= 100)) return false;
+
+  if (power !== undefined && power > 0) return false;
+
+  const stamps = [modern?.operatingState?.timestamp, modern?.remainingTime?.timestamp, modern?.progress?.timestamp].map((stamp) =>
+    Date.parse(stamp ?? ""),
+  );
+
+  // Without every timestamp there is no way to tell a stuck state from a fresh one.
+  if (stamps.some(Number.isNaN)) return false;
+
+  return Date.parse(checkedAt) - Math.max(...stamps) >= STALE_FINISH_MS;
+}
+
 /**
  * Converts a parsed SmartThings washer or dryer status into the dashboard's shape.
  * Missing or unreliable values become `null`; they are never guessed.
@@ -201,20 +233,25 @@ export function normalizeStatus(
   health: DeviceHealth | null,
   checkedAt = new Date().toISOString(),
 ): LiveMachineState {
-  const { modern, legacy, phase } = capabilitiesFor(machine.kind, device);
+  const capabilities = capabilitiesFor(machine.kind, device);
+  const { modern, legacy, phase } = capabilities;
   const healthState = health?.state;
 
   const online = healthState !== "OFFLINE";
   const modernState = modern?.operatingState?.value;
   const legacyState = legacy?.machineState?.value;
 
-  const status: MachineStatus = !online
+  const reported: MachineStatus = !online
     ? "offline"
     : modernState
       ? FROM_MODERN[modernState]
       : legacyState
         ? FROM_LEGACY[legacyState]
         : "unavailable";
+
+  const power = device.components?.main?.powerConsumptionReport?.powerConsumption?.value?.power;
+  const stuck = reported === "running" && finishedButStuck(capabilities, power, checkedAt);
+  const status: MachineStatus = stuck ? "ready" : reported;
 
   const remainingValue = modern?.remainingTime?.value;
   const remaining = status === "running" && remainingValue != null && remainingValue >= 0 ? Math.round(remainingValue) : null;
@@ -228,7 +265,7 @@ export function normalizeStatus(
     remaining,
     total: duration != null && duration > 0 ? duration : null,
     progress: progress == null ? null : Math.min(100, Math.max(0, progress)),
-    course: phase ? COURSE_NAMES[phase] : fallbackCourse(machine.kind, status),
+    course: stuck ? COURSE_NAMES.finished : phase ? COURSE_NAMES[phase] : fallbackCourse(machine.kind, status),
     online,
     healthKnown: healthState !== undefined,
     checkedAt,

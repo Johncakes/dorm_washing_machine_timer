@@ -135,8 +135,43 @@ describe("normalizeStatus for dryers", () => {
     });
   });
 
+  describe("a finished cycle stuck on running", () => {
+    // Recorded from Dryer 3 on 2026-11-28: finished at 04:37Z, still "running" hours later.
+    const stuck = (power: number | null = 0, progress = 100, jobState = "finished") => ({
+      components: {
+        main: {
+          "samsungce.dryerOperatingState": {
+            operatingState: { value: "running", timestamp: "2026-11-28T03:52:51.654Z" },
+            dryerJobState: { value: jobState, timestamp: "2026-11-28T04:37:54.968Z" },
+            progress: { value: progress, timestamp: "2026-11-28T04:37:26.282Z" },
+            remainingTime: { value: 1, timestamp: "2026-11-28T04:36:54.225Z" },
+          },
+          dryerOperatingState: { machineState: { value: "run" } },
+          ...(power !== null && { powerConsumptionReport: { powerConsumption: { value: { power } } } }),
+        },
+      },
+    });
+
+    // RawWasherStatus doesn't model the power report, so parse the body directly.
+    const readStuck = (body: ReturnType<typeof stuck>, checkedAt: string) =>
+      normalizeStatus(DRYER_3, DeviceStatusSchema.parse(body), null, checkedAt);
+
+    it("shows it as done once nothing has changed for 10 minutes and no power is drawn", () => {
+      expect(readStuck(stuck(), "2026-11-28T07:16:51Z")).toMatchObject({ status: "ready", remaining: null, course: "완료" });
+      expect(readStuck(stuck(null), "2026-11-28T07:16:51Z")).toMatchObject({ status: "ready" });
+    });
+
+    it("keeps it running while it is recent, drawing power, or not finished", () => {
+      expect(readStuck(stuck(), "2026-11-28T04:40:00Z")).toMatchObject({ status: "running", remaining: 1 });
+      expect(readStuck(stuck(450), "2026-11-28T07:16:51Z").status).toBe("running");
+      expect(readStuck(stuck(0, 80, "drying"), "2026-11-28T07:16:51Z").status).toBe("running");
+    });
+  });
+
   it("uses the dryer fallback course without a job phase", () => {
-    const noPhase: RawWasherStatus = { components: { main: { "samsungce.dryerOperatingState": { operatingState: { value: "running" } } } } };
+    const noPhase: RawWasherStatus = {
+      components: { main: { "samsungce.dryerOperatingState": { operatingState: { value: "running" } } } },
+    };
 
     expect(read(noPhase, null, undefined, DRYER_3).course).toBe("건조 중");
   });
