@@ -164,19 +164,32 @@ export function dayLabel(iso: string): string {
   return new Date(iso).toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul", month: "long", day: "numeric", weekday: "short" });
 }
 
-/** Entries grouped by Korea-time day, keeping their order. */
-export function byDay(entries: readonly LogEntry[]): { day: string; entries: LogEntry[] }[] {
-  const days: { day: string; entries: LogEntry[] }[] = [];
+/** Items grouped by the Korea-time day of `at`, keeping their order. */
+function groupByDay<T>(items: readonly T[], at: (item: T) => string): { day: string; items: T[] }[] {
+  const days: { day: string; items: T[] }[] = [];
 
-  for (const entry of entries) {
-    const day = dayLabel(entry.at);
+  for (const item of items) {
+    const day = dayLabel(at(item));
     const last = days.at(-1);
 
-    if (last?.day === day) last.entries.push(entry);
-    else days.push({ day, entries: [entry] });
+    if (last?.day === day) last.items.push(item);
+    else days.push({ day, items: [item] });
   }
 
   return days;
+}
+
+/** Entries grouped by Korea-time day, keeping their order. */
+export function byDay(entries: readonly LogEntry[]): { day: string; entries: LogEntry[] }[] {
+  return groupByDay(entries, (entry) => entry.at).map(({ day, items }) => ({ day, entries: items }));
+}
+
+/**
+ * Uses grouped by the Korea-time day they started, keeping their order. A use
+ * that runs past midnight stays under the day it started.
+ */
+export function usesByDay(cycles: readonly Cycle[]): { day: string; cycles: Cycle[] }[] {
+  return groupByDay(cycles, (cycle) => cycle.startedAt).map(({ day, items }) => ({ day, cycles: items }));
 }
 
 /** A machine's use going on now, if any, and the finished ones before it, newest first. */

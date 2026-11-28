@@ -6,7 +6,7 @@ import { laundryApi } from "@/lib/laundry/api-client";
 import { machineKey, pushHint } from "@/lib/laundry/push";
 import { KIND_LABELS, STATUS_LABELS, clockTime, doorLabel, doorNote, finishTime, isTimed, statusTone } from "@/lib/laundry/format";
 import type { AreaName } from "@/lib/laundry/machines";
-import { OUTCOME_LABELS, changeText, dateTime, duration, minutesBetween, splitUses, timeOnly } from "@/lib/laundry/log-format";
+import { OUTCOME_LABELS, changeText, dateTime, duration, minutesBetween, splitUses, timeOnly, usesByDay } from "@/lib/laundry/log-format";
 import type { Cycle, Machine, MachineKind } from "@/lib/laundry/types";
 import { BellIcon, CloseIcon } from "./icons";
 import { Modal } from "./Modal";
@@ -93,13 +93,18 @@ export function MachineDetail({ machine, area, kind, alerts, onClose }: MachineD
             <section className="detail-section" aria-labelledby="detail-previous">
               <h3 id="detail-previous">이전 사용</h3>
               {uses.previous.length > 0 ? (
-                <ul className="detail-uses">
-                  {uses.previous.slice(0, PREVIOUS_LIMIT).map((cycle) => (
-                    <li key={cycle.startedAt}>
-                      <PreviousUse cycle={cycle} />
-                    </li>
-                  ))}
-                </ul>
+                usesByDay(uses.previous.slice(0, PREVIOUS_LIMIT)).map(({ day, cycles }) => (
+                  <section key={day} className="detail-day">
+                    <h4 className="detail-day-title">{day}</h4>
+                    <ul className="detail-uses">
+                      {cycles.map((cycle) => (
+                        <li key={cycle.startedAt}>
+                          <PreviousUse cycle={cycle} />
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                ))
               ) : (
                 <p className="detail-note">최근 30일 동안 기록이 없어요.</p>
               )}
@@ -259,7 +264,8 @@ interface PreviousUseProps {
 
 /**
  * One finished use, closed: a line with when it ran, how long and how it ended.
- * Opening it shows that use's details and timeline.
+ * The date is the heading above it, so the line shows only the times. Opening
+ * it shows that use's details and timeline.
  */
 function PreviousUse({ cycle }: PreviousUseProps) {
   const end = cycle.endedAt ?? cycle.finishedAt;
@@ -269,7 +275,7 @@ function PreviousUse({ cycle }: PreviousUseProps) {
     <details className="detail-use">
       <summary>
         <span className="detail-use-when">
-          {dateTime(cycle.startedAt)}
+          {timeOnly(cycle.startedAt)}
           {end && ` – ${timeOnly(end)}`}
         </span>
         <span className="detail-use-length">{minutes !== null ? duration(minutes) : ""}</span>
@@ -280,7 +286,7 @@ function PreviousUse({ cycle }: PreviousUseProps) {
       <dl className="facts">
         <div>
           <dt>시작</dt>
-          <dd>{dateTime(cycle.startedAt)}</dd>
+          <dd>{timeOnly(cycle.startedAt)}</dd>
         </div>
         <div>
           <dt>끝</dt>

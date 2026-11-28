@@ -1191,6 +1191,18 @@ dialog#machine-detail {
 }
 
 /* Previous uses: one closed line each, opening to that use's details. */
+.detail-day + .detail-day {
+  margin-top: 12px;
+}
+
+.detail-day-title {
+  margin: 0 0 6px;
+  padding: 0 4px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
 .detail-uses {
   display: grid;
   gap: 6px;

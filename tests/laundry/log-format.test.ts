@@ -10,6 +10,7 @@ import {
   minutesBetween,
   splitUses,
   timeOnly,
+  usesByDay,
 } from "@/lib/laundry/log-format";
 import type { Cycle, CycleEvent } from "@/lib/laundry/types";
 
@@ -161,5 +162,31 @@ describe("splitUses", () => {
 
   it("counts a finished cycle that never went back to ready as the previous use", () => {
     expect(splitUses("ready", [stuck, done])).toEqual({ current: null, previous: [stuck, done] });
+  });
+});
+
+describe("usesByDay", () => {
+  const use = (startedAt: string, endedAt: string) => washer([], { startedAt, endedAt, outcome: "completed" });
+
+  it("groups uses under the Korea-time day they started, newest first", () => {
+    const sunday = use("2026-11-29T03:30:00Z", "2026-11-29T05:07:00Z");
+    const saturdayLate = use("2026-11-28T10:00:00Z", "2026-11-28T11:00:00Z");
+    const saturdayEarly = use("2026-11-28T01:00:00Z", "2026-11-28T02:00:00Z");
+
+    expect(usesByDay([sunday, saturdayLate, saturdayEarly])).toEqual([
+      { day: "11월 29일 (일)", cycles: [sunday] },
+      { day: "11월 28일 (토)", cycles: [saturdayLate, saturdayEarly] },
+    ]);
+  });
+
+  it("keeps a use that runs past midnight under the day it started", () => {
+    // 23:40 Saturday to 01:05 Sunday, Korea time.
+    const overnight = use("2026-11-28T14:40:00Z", "2026-11-28T16:05:00Z");
+
+    expect(usesByDay([overnight]).map((day) => day.day)).toEqual(["11월 28일 (토)"]);
+  });
+
+  it("has no days when there are no uses", () => {
+    expect(usesByDay([])).toEqual([]);
   });
 });
