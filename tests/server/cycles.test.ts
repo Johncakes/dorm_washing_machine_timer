@@ -162,6 +162,26 @@ describe("cyclesFor", () => {
     expect(second).toMatchObject({ startedAt: at(60), finishedAt: null, outcome: "running" });
   });
 
+  it("takes back a finish when the machine keeps going", () => {
+    // Dryer 1 on 2026-11-28: 100% at 18:13, then 38 more minutes of drying and progress back to 69%.
+    const DRYER = "samsungce.dryerOperatingState";
+    const dryer = (minute: number, attribute: string, value: string | number) => change(minute, DRYER, attribute, value);
+
+    const [cycle] = cyclesFor({ kind: "dryer", id: 1 }, [
+      dryer(0, "operatingState", "ready"),
+      dryer(1, "operatingState", "running"),
+      dryer(1, "dryerJobState", "aIDrying"),
+      dryer(40, "remainingTime", 2),
+      dryer(41, "progress", 100),
+      dryer(41, "remainingTime", 40),
+      dryer(42, "progress", 69),
+      dryer(51, "remainingTime", 30),
+    ]);
+
+    expect(cycle).toMatchObject({ outcome: "running", finishedAt: null, endedAt: null, extendedMinutes: 38 });
+    expect(cycle?.events.map((e) => e.kind)).toEqual(["start", "phase", "extend"]);
+  });
+
   it("uses the older machineState only for machines without the newer capability", () => {
     const legacy = (minute: number, value: string) => change(minute, "washerOperatingState", "machineState", value);
 

@@ -136,6 +136,19 @@ export function cyclesFor(machine: { kind: MachineKind; id: number }, rows: read
     cycle.events.push(event(at, "finish"));
   };
 
+  /**
+   * The machine kept going after it looked finished: a dryer reached 100% and
+   * then added 38 more minutes of drying (seen on 2026-11-28). Drop that finish.
+   */
+  const unfinish = (cycle: OpenCycle) => {
+    if (cycle.finishedAt === null) return;
+
+    cycle.finishedAt = null;
+    const finish = cycle.events.findLastIndex((e) => e.kind === "finish");
+
+    if (finish >= 0) cycle.events.splice(finish, 1);
+  };
+
   const close = (cycle: OpenCycle, endedAt: string | null, outcome: Cycle["outcome"]) => {
     cycles.push({
       ...machine,
@@ -175,7 +188,11 @@ export function cyclesFor(machine: { kind: MachineKind; id: number }, rows: read
         if (!open || IDLE_PHASES.has(next)) continue;
 
         if (FINISHED_PHASES.has(next)) markFinished(open, at);
-        else open.events.push(event(at, "phase", { phase: next }));
+        else {
+          if (!closing) unfinish(open);
+
+          open.events.push(event(at, "phase", { phase: next }));
+        }
       } else if (row.attribute === "remainingTime" && MODERN_STATE.has(row.capability)) {
         const next = asNumber(row.value);
 
@@ -183,6 +200,7 @@ export function cyclesFor(machine: { kind: MachineKind; id: number }, rows: read
 
         if (open && !closing && remaining !== null && next > remaining + 1) {
           open.extendedMinutes += next - remaining;
+          unfinish(open);
           open.events.push(event(at, "extend", { minutes: next - remaining }));
         }
 
@@ -203,6 +221,7 @@ export function cyclesFor(machine: { kind: MachineKind; id: number }, rows: read
         open.progress = closing ? Math.max(open.progress ?? 0, next) : next;
 
         if (next >= 100) markFinished(open, at);
+        else if (!closing) unfinish(open);
       } else if (COURSE_ATTRIBUTES.has(row.attribute)) {
         course = courseCode(row.value);
 
