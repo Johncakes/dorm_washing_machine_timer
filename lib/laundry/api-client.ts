@@ -3,8 +3,15 @@
  * against the shared schemas, and calls never throw: they return a result.
  */
 import type { z } from "zod";
-import { AdminLogResponseSchema, AdminSessionResponseSchema, ApiErrorSchema, LiveResponseSchema, PollerStatusSchema } from "./schemas";
-import type { ApiError, LoginRequest, TokenRequest } from "./types";
+import {
+  AdminLogResponseSchema,
+  AdminSessionResponseSchema,
+  ApiErrorSchema,
+  LiveResponseSchema,
+  MachineHistoryResponseSchema,
+  PollerStatusSchema,
+} from "./schemas";
+import type { ApiError, LoginRequest, MachineKind, TokenRequest } from "./types";
 
 const TIMEOUT_MS = 18_000;
 
@@ -56,6 +63,7 @@ const postJson = (payload: LoginRequest | TokenRequest | Record<string, never>):
 
 export const laundryApi = {
   live: () => request("laundry/live", LiveResponseSchema),
+  history: (kind: MachineKind, id: number) => request(`laundry/history?kind=${kind}&id=${id}`, MachineHistoryResponseSchema),
 };
 
 export const adminApi = {

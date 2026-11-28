@@ -9,6 +9,7 @@ import type {
   LiveMachineStateSchema,
   LiveResponseSchema,
   LoginRequestSchema,
+  MachineHistoryResponseSchema,
   MachineKindSchema,
   MachineStatusSchema,
   OutageSchema,
@@ -64,5 +65,7 @@ export type Outage = z.infer<typeof OutageSchema>;
 export type PollerStatus = z.infer<typeof PollerStatusSchema>;
 
 export type AdminLogResponse = z.infer<typeof AdminLogResponseSchema>;
+
+export type MachineHistoryResponse = z.infer<typeof MachineHistoryResponseSchema>;
 
 export const POLL_INTERVAL_MS = 10_000;

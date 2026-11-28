@@ -143,6 +143,11 @@ export const PollerStatusSchema = z.object({
   machineCount: z.number(),
 });
 
+/** `GET /api/laundry/history?kind=&id=`: one machine's most recent uses, newest first, for its detail pop-up. */
+export const MachineHistoryResponseSchema = z.object({
+  cycles: z.array(CycleSchema),
+});
+
 /** `GET /api/admin/log`. Newest first. */
 export const AdminLogResponseSchema = z.object({
   poller: PollerStatusSchema,

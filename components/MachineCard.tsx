@@ -5,6 +5,8 @@ import { UnlinkIcon } from "./icons";
 interface MachineCardProps {
   machine: Machine;
   kind: MachineKind;
+  /** Opens the machine's detail pop-up. Unconnected machines have none. */
+  onOpen: () => void;
 }
 
 /**
@@ -12,9 +14,10 @@ interface MachineCardProps {
  * (green free, blue in use, red needs checking), the minutes left in blue while it
  * runs, and a short status word at the bottom ("02:35 종료", "곧 끝나요"). A free
  * machine says "사용 가능" in the middle instead, where a running one shows its
- * minutes. Only a machine finishing soon is filled; nothing on the card looks like a button.
+ * minutes. Only a machine finishing soon is filled. Clicking a connected card opens
+ * its details.
  */
-export function MachineCard({ machine, kind }: MachineCardProps) {
+export function MachineCard({ machine, kind, onOpen }: MachineCardProps) {
   const label = machineLabel(machine, kind);
   const elapsed = elapsedFraction(machine);
   const word = statusWord(machine);
@@ -23,7 +26,7 @@ export function MachineCard({ machine, kind }: MachineCardProps) {
   const free = machine.status === "ready";
 
   return (
-    <li className="card" data-status={machine.status} data-soon={isSoon(machine) || undefined} aria-label={label} title={label}>
+    <li className="card" data-status={machine.status} data-soon={isSoon(machine) || undefined} title={label}>
       <span className="card-number">{machine.id}</span>
 
       {(extension || tone) && (
@@ -59,6 +62,13 @@ export function MachineCard({ machine, kind }: MachineCardProps) {
       )}
 
       {machine.status === "running" && elapsed !== null && <span className="card-progress" style={{ inlineSize: `${elapsed * 100}%` }} />}
+
+      {machine.status === "unknown" ? (
+        <span className="visually-hidden">{label}</span>
+      ) : (
+        // Covers the whole card, so anywhere on it opens the details.
+        <button type="button" className="card-hit" aria-label={`${label}. 자세히 보기`} aria-haspopup="dialog" onClick={onOpen} />
+      )}
     </li>
   );
 }

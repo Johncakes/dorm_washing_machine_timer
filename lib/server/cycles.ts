@@ -345,3 +345,10 @@ export function readUsageLog(db: DatabaseSync, since: string): UsageLog {
 
   return { cycles, outages };
 }
+
+/** One machine's most recent cycles that started at or after `since` (or are still going), newest first. */
+export function machineHistory(db: DatabaseSync, machine: { kind: MachineKind; id: number }, since: string, limit: number): Cycle[] {
+  return readUsageLog(db, since)
+    .cycles.filter((cycle) => cycle.kind === machine.kind && cycle.id === machine.id)
+    .slice(0, limit);
+}

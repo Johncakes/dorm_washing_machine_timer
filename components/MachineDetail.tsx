@@ -1,0 +1,197 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { laundryApi } from "@/lib/laundry/api-client";
+import { KIND_LABELS, STATUS_LABELS, clockTime, finishTime, isTimed, statusTone } from "@/lib/laundry/format";
+import { OUTCOME_LABELS, changeText, dateTime, duration, minutesBetween, splitUses, timeOnly } from "@/lib/laundry/log-format";
+import type { Cycle, Machine, MachineKind } from "@/lib/laundry/types";
+import { CloseIcon } from "./icons";
+import { Modal } from "./Modal";
+
+interface MachineDetailProps {
+  /** The machine to show, kept up to date by the dashboard's polling, or null when closed. */
+  machine: Machine | null;
+  kind: MachineKind;
+  onClose: () => void;
+}
+
+type History = { state: "loading" } | { state: "ready"; cycles: Cycle[] } | { state: "error" };
+
+/**
+ * A machine's details: how many minutes are left and when it ends, when the
+ * current use started and what it has done so far, and the use before it.
+ */
+export function MachineDetail({ machine, kind, onClose }: MachineDetailProps) {
+  const [history, setHistory] = useState<History>({ state: "loading" });
+  const open = machine !== null;
+  const id = machine?.id ?? 0;
+  const status = machine?.status ?? "unknown";
+
+  // Fetch the machine's uses when it opens, and again when its state changes (say, it finishes).
+  useEffect(() => {
+    if (!open) return;
+
+    let cancelled = false;
+
+    void laundryApi.history(kind, id).then((result) => {
+      if (!cancelled) setHistory(result.ok ? { state: "ready", cycles: result.data.cycles } : { state: "error" });
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [open, kind, id, status]);
+
+  const uses = history.state === "ready" ? splitUses(status, history.cycles) : { current: null, previous: null };
+  const tone = machine ? statusTone(machine) : null;
+
+  return (
+    <Modal
+      open={open}
+      onClose={() => {
+        setHistory({ state: "loading" });
+        onClose();
+      }}
+      id="machine-detail"
+      labelledBy="machine-detail-title"
+    >
+      {machine && (
+        <div className="detail">
+          <div className="dialog-head">
+            <h2 id="machine-detail-title">
+              {KIND_LABELS[kind]} {machine.id}
+            </h2>
+            <button type="button" className="icon-button" aria-label="닫기" onClick={onClose}>
+              <CloseIcon />
+            </button>
+          </div>
+
+          <p className="detail-status" data-tone={tone ?? undefined}>
+            {tone && <span className="card-bubble" data-tone={tone} aria-hidden="true" />}
+            {STATUS_LABELS[machine.status]}
+          </p>
+
+          <NowSection machine={machine} current={uses.current} />
+
+          {history.state === "loading" && <p className="detail-note">기록을 불러오는 중…</p>}
+          {history.state === "error" && <p className="detail-note">기록을 불러오지 못했어요.</p>}
+
+          {history.state === "ready" && (
+            <section className="detail-section" aria-labelledby="detail-previous">
+              <h3 id="detail-previous">이전 사용</h3>
+              {uses.previous ? <UseSummary cycle={uses.previous} /> : <p className="detail-note">최근 30일 동안 기록이 없어요.</p>}
+            </section>
+          )}
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+interface NowSectionProps {
+  machine: Machine;
+  current: Cycle | null;
+}
+
+/** Minutes left, expected end, start, current step, and the current use's timeline. */
+function NowSection({ machine, current }: NowSectionProps) {
+  if (machine.status !== "running" && machine.status !== "paused") return null;
+
+  const finish = finishTime(machine);
+
+  return (
+    <section className="detail-section" aria-labelledby="detail-now">
+      <h3 id="detail-now">지금 사용</h3>
+
+      <div className="detail-remaining">
+        {isTimed(machine) ? (
+          <>
+            <strong>{machine.remaining}</strong>분 남음
+          </>
+        ) : (
+          <strong className="detail-paused">{STATUS_LABELS[machine.status]}</strong>
+        )}
+      </div>
+
+      <dl className="facts">
+        <div>
+          <dt>시작</dt>
+          <dd>{current ? clockTime(new Date(current.startedAt)) : "—"}</dd>
+        </div>
+        <div>
+          <dt>종료 예정</dt>
+          <dd>{finish ?? "—"}</dd>
+        </div>
+        <div>
+          <dt>지금 단계</dt>
+          <dd>{machine.course || "—"}</dd>
+        </div>
+        {(machine.extendedMinutes ?? 0) > 0 && (
+          <div>
+            <dt>늘어난 시간</dt>
+            <dd>+{machine.extendedMinutes}분</dd>
+          </div>
+        )}
+      </dl>
+
+      {current && <Timeline cycle={current} />}
+    </section>
+  );
+}
+
+interface UseSummaryProps {
+  cycle: Cycle;
+}
+
+/** A finished use: when, how long, how it ended, and its timeline. */
+function UseSummary({ cycle }: UseSummaryProps) {
+  const end = cycle.endedAt ?? cycle.finishedAt;
+  const minutes = minutesBetween(cycle.startedAt, end);
+
+  return (
+    <>
+      <dl className="facts">
+        <div>
+          <dt>시작</dt>
+          <dd>{dateTime(cycle.startedAt)}</dd>
+        </div>
+        <div>
+          <dt>끝</dt>
+          <dd>{end ? timeOnly(end) : "—"}</dd>
+        </div>
+        <div>
+          <dt>걸린 시간</dt>
+          <dd>{minutes !== null ? duration(minutes) : "—"}</dd>
+        </div>
+        <div>
+          <dt>결과</dt>
+          <dd data-outcome={cycle.outcome}>{OUTCOME_LABELS[cycle.outcome]}</dd>
+        </div>
+      </dl>
+      <Timeline cycle={cycle} />
+    </>
+  );
+}
+
+interface TimelineProps {
+  cycle: Cycle;
+}
+
+/** The use's changes, oldest first. */
+function Timeline({ cycle }: TimelineProps) {
+  return (
+    <ol className="detail-timeline">
+      {cycle.events.map((event, i) => {
+        const text = changeText(event, cycle);
+
+        return (
+          <li key={`${event.at}-${i}`} data-tone={text.tone}>
+            <time dateTime={event.at}>{timeOnly(event.at)}</time>
+            <span className="detail-label">{text.label}</span>
+            {text.detail && <span className="detail-detail">{text.detail}</span>}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}

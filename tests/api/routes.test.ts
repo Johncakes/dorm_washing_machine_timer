@@ -4,6 +4,7 @@ import { GET as log } from "@/app/api/admin/log/route";
 import { POST as logout } from "@/app/api/admin/logout/route";
 import { GET as adminSession } from "@/app/api/admin/session/route";
 import { POST as connectToken } from "@/app/api/admin/token/route";
+import { GET as history } from "@/app/api/laundry/history/route";
 import { GET as live } from "@/app/api/laundry/live/route";
 import { openDatabase } from "@/lib/server/db";
 import { resetThrottle } from "@/lib/server/admin";
@@ -224,5 +225,18 @@ describe("device health", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("machine history", () => {
+  it("returns one machine's recent uses to anyone and rejects unknown machines", async () => {
+    const fetch = noSamsung();
+    const ok = await history(apiRequest("laundry/history?kind=washer&id=3"));
+
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toEqual({ cycles: [] });
+    expect((await history(apiRequest("laundry/history?kind=toaster&id=3"))).status).toBe(404);
+    expect((await history(apiRequest("laundry/history?kind=washer&id=9"))).status).toBe(404);
+    expect(fetch).not.toHaveBeenCalled();
   });
 });

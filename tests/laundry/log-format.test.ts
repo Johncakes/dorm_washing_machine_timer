@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { byDay, changeText, dateTime, duration, logEntries, machineUse, minutesBetween, timeOnly } from "@/lib/laundry/log-format";
+import {
+  byDay,
+  changeText,
+  dateTime,
+  duration,
+  logEntries,
+  machineUse,
+  minutesBetween,
+  splitUses,
+  timeOnly,
+} from "@/lib/laundry/log-format";
 import type { Cycle, CycleEvent } from "@/lib/laundry/types";
 
 describe("log formatting", () => {
@@ -128,5 +138,24 @@ describe("machineUse", () => {
     expect(machineUse(cycles, { kind: "washer", id: 2 })).toEqual({ uses: 2, lastStartedAt: "2026-11-28T05:00:00Z", inUse: true });
     expect(machineUse(cycles, { kind: "dryer", id: 2 })).toEqual({ uses: 1, lastStartedAt: "2026-11-28T06:00:00Z", inUse: false });
     expect(machineUse(cycles, { kind: "washer", id: 5 })).toEqual({ uses: 0, lastStartedAt: null, inUse: false });
+  });
+});
+
+describe("splitUses", () => {
+  const running = washer([ev(60, "start")], { startedAt: AT(60) });
+  const done = washer([ev(0, "start"), ev(45, "finish"), ev(46, "end")], { endedAt: AT(46), finishedAt: AT(45), outcome: "completed" });
+  const stuck = washer([ev(70, "start"), ev(90, "finish")], { startedAt: AT(70), finishedAt: AT(90), outcome: "completed" });
+
+  it("takes the open cycle as now and the last finished one as before", () => {
+    expect(splitUses("running", [running, done])).toEqual({ current: running, previous: done });
+  });
+
+  it("has no current use when the machine is free", () => {
+    expect(splitUses("ready", [done])).toEqual({ current: null, previous: done });
+    expect(splitUses("ready", [])).toEqual({ current: null, previous: null });
+  });
+
+  it("counts a finished cycle that never went back to ready as the previous use", () => {
+    expect(splitUses("ready", [stuck, done])).toEqual({ current: null, previous: stuck });
   });
 });
