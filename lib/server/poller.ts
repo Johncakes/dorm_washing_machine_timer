@@ -1,7 +1,7 @@
 import "server-only";
 import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
-import { POLL_INTERVAL_MS, type LiveMachineState } from "@/lib/laundry/types";
+import { POLL_INTERVAL_MS, type LiveMachineState, type PollerStatus } from "@/lib/laundry/types";
 import { isValidSessionKey, openText, sealText } from "./crypto";
 import { databasePath, openDatabase, readMeta, writeMeta } from "./db";
 import { DeviceEntrySchema, type DeviceEntry } from "./devices";
@@ -125,7 +125,10 @@ export async function pollOnce(now = Date.now()) {
   const at = new Date(now).toISOString();
 
   if (!state.token) {
-    logSafely((db) => startOutage(db, "no_token", at));
+    // An outage already open (say, the token expired) keeps its reason.
+    logSafely((db) => {
+      if (!currentOutage(db)) startOutage(db, "no_token", at);
+    });
 
     return;
   }
@@ -176,38 +179,37 @@ export async function adoptToken(token: string, devices: readonly DeviceEntry[],
   if (state.db) await saveToken(state.db).catch((error) => console.error("[laundry] could not store the token:", error));
 }
 
-const sameMachines = (a: readonly DeviceEntry[], b: readonly LiveMachineState[]) =>
-  a.length === b.length && a.every((device, i) => b[i]?.kind === device.kind && b[i]?.id === device.id);
-
 /**
- * The poller's latest reading, if it is fresh and covers exactly `devices`, so a
- * dashboard request doesn't have to ask Samsung again. Otherwise null.
+ * The poller's latest reading, while the poller is running and the reading is
+ * from the last two poll intervals. Otherwise null: the dashboard shows Offline.
  */
-export function latestReading(devices: readonly DeviceEntry[], now = Date.now()): LiveMachineState[] | null {
+export function currentReading(now = Date.now()): LiveMachineState[] | null {
   const latest = state.latest;
 
-  // Only a running poller keeps this fresh; otherwise the per-session cache decides.
-  if (!state.timer || !latest || now - latest.at > SNAPSHOT_MAX_AGE_MS) return null;
-
-  const polled = new Set(state.devices.map((device) => device.deviceId));
-
-  if (!devices.every((device) => polled.has(device.deviceId)) || !sameMachines(devices, latest.states)) return null;
+  if (!state.timer || !state.token || !latest || now - latest.at > SNAPSHOT_MAX_AGE_MS) return null;
 
   return latest.states;
 }
 
-/** What the server knows about its own token, for an expiry warning. */
-export function pollerStatus() {
-  const setAt = state.tokenSetAt;
+/** When the token stops working at the latest: 24 hours after Samsung issued it, which was no later than when it was connected. */
+export function tokenExpiresBy(): string | null {
+  return state.tokenSetAt ? new Date(Date.parse(state.tokenSetAt) + TOKEN_LIFETIME_MS).toISOString() : null;
+}
 
+/** What the server knows about its own polling, for the admin page. */
+export function pollerStatus(now = Date.now()): PollerStatus {
   return {
     polling: state.token !== null,
+    live: currentReading(now) !== null,
     logging: state.db !== null,
-    tokenSetAt: setAt,
-    /** The token expires 24 hours after Samsung issued it, so no later than this. */
-    tokenExpiresBy: setAt ? new Date(Date.parse(setAt) + TOKEN_LIFETIME_MS).toISOString() : null,
+    tokenSetAt: state.tokenSetAt,
+    tokenExpiresBy: tokenExpiresBy(),
+    machineCount: state.devices.length,
   };
 }
+
+/** The usage log database, if it is open. */
+export const usageLog = (): DatabaseSync | null => state.db;
 
 /** Opens the log and starts polling. Safe to call again: a dev-server reload restarts the timer. */
 export async function startPoller(path = databasePath()) {
@@ -242,7 +244,16 @@ export function resetPoller() {
   if (state.timer) clearInterval(state.timer);
 
   state.db?.close();
-  Object.assign(state, { db: null, token: null, tokenSetAt: null, devices: [], timer: null, latest: null, pausedUntil: 0, busy: false });
+  Object.assign(state, {
+    db: null,
+    token: null,
+    tokenSetAt: null,
+    devices: [],
+    timer: null,
+    latest: null,
+    pausedUntil: 0,
+    busy: false,
+  });
 }
 
 /** Test helper. Uses `db` for logging without starting the timer. */

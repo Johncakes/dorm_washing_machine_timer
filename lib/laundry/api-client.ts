@@ -1,10 +1,10 @@
 /**
- * Browser-side client for the /api/laundry routes. Every response is parsed
+ * Browser-side client for the /api/laundry and /api/admin routes. Every response is parsed
  * against the shared schemas, and calls never throw: they return a result.
  */
 import type { z } from "zod";
-import { ApiErrorSchema, DisconnectResponseSchema, SessionResponseSchema, StatusResponseSchema } from "./schemas";
-import type { ApiError, ConnectRequest, DisconnectRequest } from "./types";
+import { AdminLogResponseSchema, AdminSessionResponseSchema, ApiErrorSchema, LiveResponseSchema, PollerStatusSchema } from "./schemas";
+import type { ApiError, LoginRequest, TokenRequest } from "./types";
 
 const TIMEOUT_MS = 18_000;
 
@@ -25,7 +25,7 @@ async function request<S extends z.ZodType>(path: string, schema: S, init: Reque
   let response: Response;
 
   try {
-    response = await fetch(`/api/laundry/${path}`, {
+    response = await fetch(`/api/${path}`, {
       cache: "no-store",
       credentials: "same-origin",
       ...init,
@@ -48,15 +48,20 @@ async function request<S extends z.ZodType>(path: string, schema: S, init: Reque
   return body.success ? { ok: true, data: body.data } : { ok: false, error: BAD_RESPONSE };
 }
 
-const postJson = (payload: ConnectRequest | DisconnectRequest): RequestInit => ({
+const postJson = (payload: LoginRequest | TokenRequest | Record<string, never>): RequestInit => ({
   method: "POST",
   headers: { "Content-Type": "application/json" },
   body: JSON.stringify(payload),
 });
 
 export const laundryApi = {
-  session: () => request("session", SessionResponseSchema),
-  status: () => request("status", StatusResponseSchema),
-  connect: (token: string) => request("connect", StatusResponseSchema, postJson({ token })),
-  disconnect: () => request("disconnect", DisconnectResponseSchema, postJson({})),
+  live: () => request("laundry/live", LiveResponseSchema),
+};
+
+export const adminApi = {
+  session: () => request("admin/session", AdminSessionResponseSchema),
+  login: (user: string, password: string) => request("admin/login", AdminSessionResponseSchema, postJson({ user, password })),
+  logout: () => request("admin/logout", AdminSessionResponseSchema, postJson({})),
+  connectToken: (token: string) => request("admin/token", PollerStatusSchema, postJson({ token })),
+  log: () => request("admin/log", AdminLogResponseSchema),
 };

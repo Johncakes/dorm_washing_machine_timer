@@ -1,15 +1,19 @@
 /** Types shared by the API routes and the dashboard UI. API types are derived from `schemas.ts`. */
 import type { z } from "zod";
 import type {
+  AdminLogResponseSchema,
+  AdminSessionResponseSchema,
   ApiErrorSchema,
-  ConnectRequestSchema,
-  DisconnectRequestSchema,
-  DisconnectResponseSchema,
+  CycleEventSchema,
+  CycleSchema,
   LiveMachineStateSchema,
+  LiveResponseSchema,
+  LoginRequestSchema,
   MachineKindSchema,
   MachineStatusSchema,
-  SessionResponseSchema,
-  StatusResponseSchema,
+  OutageSchema,
+  PollerStatusSchema,
+  TokenRequestSchema,
 } from "./schemas";
 
 export type MachineKind = z.infer<typeof MachineKindSchema>;
@@ -41,14 +45,22 @@ export type ApiError = z.infer<typeof ApiErrorSchema>;
 
 export type ApiErrorCode = ApiError["code"];
 
-export type SessionResponse = z.infer<typeof SessionResponseSchema>;
+export type LiveResponse = z.infer<typeof LiveResponseSchema>;
 
-export type StatusResponse = z.infer<typeof StatusResponseSchema>;
+export type LoginRequest = z.infer<typeof LoginRequestSchema>;
 
-export type DisconnectResponse = z.infer<typeof DisconnectResponseSchema>;
+export type AdminSessionResponse = z.infer<typeof AdminSessionResponseSchema>;
 
-export type ConnectRequest = z.infer<typeof ConnectRequestSchema>;
+export type TokenRequest = z.infer<typeof TokenRequestSchema>;
 
-export type DisconnectRequest = z.infer<typeof DisconnectRequestSchema>;
+export type CycleEvent = z.infer<typeof CycleEventSchema>;
+
+export type Cycle = z.infer<typeof CycleSchema>;
+
+export type Outage = z.infer<typeof OutageSchema>;
+
+export type PollerStatus = z.infer<typeof PollerStatusSchema>;
+
+export type AdminLogResponse = z.infer<typeof AdminLogResponseSchema>;
 
 export const POLL_INTERVAL_MS = 10_000;

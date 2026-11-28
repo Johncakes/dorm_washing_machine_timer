@@ -99,7 +99,7 @@ export function apiRequest(
     headers.set("content-type", "application/json");
   }
 
-  return new Request(`${base}/api/laundry/${path}`, {
+  return new Request(`${base}/api/${path}`, {
     method,
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),

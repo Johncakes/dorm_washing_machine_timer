@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { openDatabase, readMeta } from "@/lib/server/db";
-import { adoptToken, latestReading, pollOnce, pollerStatus, resetPoller, startPoller, usePollerDatabase } from "@/lib/server/poller";
-import { clearStatusCache } from "@/lib/server/status-cache";
+import { adoptToken, currentReading, pollOnce, pollerStatus, resetPoller, startPoller, usePollerDatabase } from "@/lib/server/poller";
+import { clearHealthCache } from "@/lib/server/health-cache";
 import { SESSION_KEY, SESSION_MACHINES, TOKEN, healthySamsung, mockSamsung, noSamsung } from "../helpers";
 
 const outages = (db: DatabaseSync) => db.prepare("SELECT ended_at IS NULL AS open, reason FROM outages ORDER BY id").all();
@@ -15,7 +15,7 @@ let db: DatabaseSync;
 
 beforeEach(() => {
   vi.stubEnv("LAUNDRY_SESSION_KEY", SESSION_KEY);
-  clearStatusCache();
+  clearHealthCache();
   resetPoller();
   db = openDatabase(":memory:");
   usePollerDatabase(db);
@@ -59,6 +59,10 @@ describe("pollOnce", () => {
     expect(pollerStatus().polling).toBe(false);
     expect(readMeta(db, "token")).toBeNull();
     expect(outages(db)).toEqual([{ open: 1, reason: "token_expired" }]);
+
+    // The next poll has no token, but the outage keeps saying why.
+    await pollOnce();
+    expect(outages(db)).toEqual([{ open: 1, reason: "token_expired" }]);
   });
 
   it("waits out a rate limit before asking again", async () => {
@@ -90,7 +94,7 @@ describe("startPoller", () => {
       await adoptToken(TOKEN, SESSION_MACHINES, []);
       await pollOnce();
 
-      expect(latestReading(SESSION_MACHINES)).toMatchObject([{ kind: "washer", id: 1, status: "running" }]);
+      expect(currentReading()).toMatchObject([{ kind: "washer", id: 1, status: "running" }]);
 
       // Server stops; a minute later it starts again.
       resetPoller();
@@ -116,6 +120,6 @@ describe("startPoller", () => {
   it("serves no reading while the poller isn't running", async () => {
     await adoptToken(TOKEN, SESSION_MACHINES, []);
 
-    expect(latestReading(SESSION_MACHINES)).toBeNull();
+    expect(currentReading()).toBeNull();
   });
 });

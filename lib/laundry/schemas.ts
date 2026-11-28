@@ -16,7 +16,8 @@ export const API_ERROR_CODES = [
   "ORIGIN_REJECTED",
   "LOCAL_ONLY",
   "SERVER_SETUP",
-  "NOT_CONNECTED",
+  "NOT_ADMIN",
+  "BAD_LOGIN",
   "TOKEN_EXPIRED",
   "PERMISSION",
   "DEVICE_NOT_FOUND",
@@ -58,26 +59,93 @@ export const LiveMachineStateSchema = z.object({
   live: z.literal(true),
 });
 
-export const SessionResponseSchema = z.object({
-  connected: z.boolean(),
-  /** How many machines this server reads from SmartThings. */
-  machineCount: z.number(),
-  pollIntervalMs: z.number(),
-});
-
-export const StatusResponseSchema = z.object({
-  connected: z.literal(true),
-  /** Every configured machine. A machine whose read failed has status "unavailable". */
+/** `GET /api/laundry/live`: the server poller's latest reading, for anyone. */
+export const LiveResponseSchema = z.object({
+  /** True while the poller has a reading from the last two poll intervals. */
+  live: z.boolean(),
+  /** Every polled machine, or empty when not live. */
   machines: z.array(LiveMachineStateSchema),
+  /** Latest time the server's token can still work (it may expire sooner), or null without a token. */
+  tokenExpiresBy: z.string().nullable(),
   pollIntervalMs: z.number(),
 });
 
-export const DisconnectResponseSchema = z.object({
-  connected: z.literal(false),
+export const LoginRequestSchema = z.object({
+  user: z.string().max(200),
+  password: z.string().max(200),
 });
 
-export const ConnectRequestSchema = z.object({
+export const AdminSessionResponseSchema = z.object({
+  admin: z.boolean(),
+});
+
+/** `POST /api/admin/token`: a SmartThings personal access token for the poller. */
+export const TokenRequestSchema = z.object({
   token: z.string(),
 });
 
-export const DisconnectRequestSchema = z.object({}).strict();
+// --- Usage log ------------------------------------------------------------
+
+export const CYCLE_EVENT_KINDS = ["start", "pause", "resume", "extend", "phase", "finish", "stop", "end", "offline", "online"] as const;
+
+export const CycleEventSchema = z.object({
+  at: z.string(),
+  kind: z.enum(CYCLE_EVENT_KINDS),
+  /** Job phase for "phase" events, e.g. "rinse". */
+  phase: z.string().nullable(),
+  /** Minutes added for "extend"; minutes left for "stop". */
+  minutes: z.number().nullable(),
+});
+
+export const CYCLE_OUTCOMES = ["running", "paused", "completed", "stopped"] as const;
+
+export const CycleSchema = z.object({
+  kind: MachineKindSchema,
+  /** Machine number shown on the dashboard. */
+  id: z.number(),
+  startedAt: z.string(),
+  /** True when the machine was already running when logging began, so the real start may be earlier. */
+  startedBeforeLog: z.boolean(),
+  /** When the machine went back to ready; null while it is still in the cycle. */
+  endedAt: z.string().nullable(),
+  /** When it reported the cycle finished, which can be before `endedAt`. */
+  finishedAt: z.string().nullable(),
+  outcome: z.enum(CYCLE_OUTCOMES),
+  /** Samsung's course code, e.g. "69". There is no name table for these yet. */
+  course: z.string().nullable(),
+  /** Total minutes the remaining time jumped up during the cycle. */
+  extendedMinutes: z.number(),
+  /** Progress (%) at the last reading of the cycle. */
+  progress: z.number().nullable(),
+  events: z.array(CycleEventSchema),
+});
+
+export const OUTAGE_REASONS = ["no_token", "token_expired", "plan_required", "rate_limited", "upstream_error", "server_stopped"] as const;
+
+export const OutageSchema = z.object({
+  startedAt: z.string(),
+  /** Null while the outage is still going on. */
+  endedAt: z.string().nullable(),
+  reason: z.enum(OUTAGE_REASONS),
+});
+
+export const PollerStatusSchema = z.object({
+  /** The poller has a token. */
+  polling: z.boolean(),
+  live: z.boolean(),
+  /** The usage log database is open. */
+  logging: z.boolean(),
+  tokenSetAt: z.string().nullable(),
+  tokenExpiresBy: z.string().nullable(),
+  /** Number of machines the poller reads. */
+  machineCount: z.number(),
+});
+
+/** `GET /api/admin/log`. Newest first. */
+export const AdminLogResponseSchema = z.object({
+  poller: PollerStatusSchema,
+  cycles: z.array(CycleSchema),
+  outages: z.array(OutageSchema),
+  /** The log covers cycles that started at or after this time, plus any still running. */
+  since: z.string(),
+});

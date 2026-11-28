@@ -1,14 +1,7 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
 import { apiError } from "./responses";
-import { isValidSessionKey } from "./session";
-
-/**
- * This app runs on the owner's own machine with no login, so every request is the
- * same local user. Sessions are still bound to it so the check stays in place if
- * real authentication is added later.
- */
-export const LOCAL_USER = "local-owner";
+import { isValidSessionKey } from "./crypto";
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
@@ -27,8 +20,8 @@ export function allowedHosts(env: string | undefined = process.env.LAUNDRY_ALLOW
 
 export interface RequestContext {
   secure: boolean;
+  /** Encrypts the admin cookie and the stored token. */
   sessionKey: string;
-  userId: string;
 }
 
 declare global {
@@ -44,7 +37,7 @@ export function serverKey(): string | null {
 
   if (!globalThis.__laundryTempKey) {
     console.warn(
-      "[laundry] LAUNDRY_SESSION_KEY is not set. Using a temporary key; you will need to reconnect after every restart. Run `npm run gen-key >> .env.local` to keep sessions.",
+      "[laundry] LAUNDRY_SESSION_KEY is not set. Using a temporary key; admin sign-ins end and the SmartThings token is not kept across restarts. Run `npm run gen-key >> .env.local` to keep them.",
     );
     globalThis.__laundryTempKey = randomBytes(32).toString("hex");
   }
@@ -99,5 +92,5 @@ export function guard(request: Request, { mutation = false } = {}): Response | R
       return apiError("CONTENT_TYPE", "올바르지 않은 요청이에요.", 415);
   }
 
-  return { secure, sessionKey: key, userId: LOCAL_USER };
+  return { secure, sessionKey: key };
 }

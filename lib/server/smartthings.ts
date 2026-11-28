@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { LiveMachineState, MachineKind, MachineStatus } from "@/lib/laundry/types";
 import { MACHINES_PER_KIND } from "@/lib/laundry/machines";
 import { DEVICE_ID_PATTERN, type DeviceEntry } from "./devices";
-import { cachedHealth } from "./status-cache";
+import { cachedHealth } from "./health-cache";
 
 const API_BASE = "https://api.smartthings.com/v1/devices";
 const TIMEOUT_MS = 8_000;
@@ -30,8 +30,10 @@ const JOB_PHASES = [
   "drumCleaning",
   "wash",
   "washing",
+  "aIWash",
   "rinse",
   "rinsing",
+  "aIRinse",
   "spin",
   "spinning",
   "finish",
@@ -177,8 +179,10 @@ const COURSE_NAMES = {
   drumCleaning: "무세제 통세척",
   wash: "세탁",
   washing: "세탁",
+  aIWash: "AI 세탁",
   rinse: "헹굼",
   rinsing: "헹굼",
+  aIRinse: "AI 헹굼",
   spin: "탈수",
   spinning: "탈수",
   finish: "완료",

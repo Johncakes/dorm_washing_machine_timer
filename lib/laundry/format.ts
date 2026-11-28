@@ -61,21 +61,6 @@ export function statusWord(m: Machine): string | null {
   return STATUS_LABELS[m.status];
 }
 
-/** "방금", "10초 전", "3분 전". */
-export function relativeTime(iso: string | null, now: number): string | null {
-  const then = Date.parse(iso ?? "");
-
-  if (Number.isNaN(then)) return null;
-
-  const seconds = Math.max(0, Math.round((now - then) / 1000));
-
-  if (seconds < 5) return "방금";
-
-  if (seconds < 60) return `${seconds}초 전`;
-
-  return `${Math.floor(seconds / 60)}분 전`;
-}
-
 /** One-line answer for an area: how many machines of each kind are free right now. */
 export function areaSummary(machines: Record<MachineKind, Machine[]>): string {
   const all = [...machines.washer, ...machines.dryer];
@@ -104,4 +89,25 @@ export function machineLabel(m: Machine, kind: MachineKind): string {
   if (m.course && m.live && m.status === "running") parts.push(m.course);
 
   return parts.join(", ");
+}
+
+/** How long before the token's latest expiry the banner starts warning. */
+export const TOKEN_WARNING_MINUTES = 60;
+
+/**
+ * The token banner's text, or null when there is nothing to warn about. The server
+ * only knows when the token was connected, so `expiresBy` is the latest it can last.
+ */
+export function tokenWarning(expiresBy: string | null, now: number): string | null {
+  if (expiresBy === null) return "SmartThings 토큰이 연결되지 않았어요";
+
+  const end = Date.parse(expiresBy);
+
+  if (Number.isNaN(end)) return null;
+
+  if (end <= now) return "SmartThings 토큰이 만료됐어요";
+
+  if (end - now <= TOKEN_WARNING_MINUTES * 60_000) return `SmartThings 토큰이 늦어도 ${clockTime(new Date(end))}에 만료돼요`;
+
+  return null;
 }

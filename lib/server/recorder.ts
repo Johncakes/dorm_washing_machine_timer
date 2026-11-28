@@ -1,6 +1,7 @@
 import "server-only";
 import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
+import type { OUTAGE_REASONS } from "@/lib/laundry/schemas";
 import type { DeviceReading, RawStatus } from "./smartthings";
 
 // --- What gets logged ---------------------------------------------------------
@@ -175,7 +176,7 @@ export function recordReadings(db: DatabaseSync, readings: readonly DeviceReadin
 // --- Outages --------------------------------------------------------------------
 
 /** Why there is no data for a stretch of time. */
-export type OutageReason = "no_token" | "token_expired" | "plan_required" | "rate_limited" | "upstream_error" | "server_stopped";
+export type OutageReason = (typeof OUTAGE_REASONS)[number];
 
 const OpenOutageSchema = z.object({ id: z.number(), reason: z.string() });
 

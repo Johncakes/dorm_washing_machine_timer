@@ -1,0 +1,228 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { POST as login } from "@/app/api/admin/login/route";
+import { GET as log } from "@/app/api/admin/log/route";
+import { POST as logout } from "@/app/api/admin/logout/route";
+import { GET as adminSession } from "@/app/api/admin/session/route";
+import { POST as connectToken } from "@/app/api/admin/token/route";
+import { GET as live } from "@/app/api/laundry/live/route";
+import { openDatabase } from "@/lib/server/db";
+import { resetThrottle } from "@/lib/server/admin";
+import { clearHealthCache } from "@/lib/server/health-cache";
+import { adoptToken, pollOnce, resetPoller, startPoller, usePollerDatabase } from "@/lib/server/poller";
+import { ORIGIN, SESSION_KEY, SESSION_MACHINES, TOKEN, apiRequest, cookiePair, healthySamsung, mockSamsung, noSamsung } from "../helpers";
+
+const ADMIN = { user: "admin", password: "correct horse battery" };
+
+const signIn = async (base = ORIGIN) => {
+  const response = await login(apiRequest("admin/login", { method: "POST", body: ADMIN, base, origin: base }));
+
+  expect(response.status).toBe(200);
+
+  return response;
+};
+
+const adminCookie = async () => cookiePair((await signIn()).headers.get("set-cookie"));
+
+beforeEach(() => {
+  vi.stubEnv("LAUNDRY_SESSION_KEY", SESSION_KEY);
+  vi.stubEnv("LAUNDRY_ADMIN_USER", ADMIN.user);
+  vi.stubEnv("LAUNDRY_ADMIN_PASSWORD", ADMIN.password);
+  clearHealthCache();
+  resetThrottle();
+  resetPoller();
+  usePollerDatabase(openDatabase(":memory:"));
+});
+
+describe("request guard", () => {
+  it("rejects foreign hosts, cross-origin and non-JSON mutations before doing anything", async () => {
+    const fetch = noSamsung();
+
+    expect((await live(apiRequest("laundry/live", { base: "http://evil.test" }))).status).toBe(403);
+    expect((await login(apiRequest("admin/login", { method: "POST", body: ADMIN, origin: "http://evil.test" }))).status).toBe(403);
+
+    const noJson = new Request(`${ORIGIN}/api/admin/login`, {
+      method: "POST",
+      headers: { host: "localhost:3000", origin: ORIGIN, "content-type": "text/plain" },
+      body: JSON.stringify(ADMIN),
+    });
+
+    expect((await login(noJson)).status).toBe(415);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("accepts hosts listed in LAUNDRY_ALLOWED_HOSTS behind an HTTPS proxy", async () => {
+    const host = "my-pc.example.ts.net";
+
+    const proxied = (origin: string) =>
+      new Request("http://localhost:3000/api/admin/login", {
+        method: "POST",
+        headers: { host, origin, "x-forwarded-proto": "https", "content-type": "application/json" },
+        body: JSON.stringify(ADMIN),
+      });
+
+    expect((await live(apiRequest("laundry/live", { base: `http://${host}` }))).status).toBe(403);
+
+    vi.stubEnv("LAUNDRY_ALLOWED_HOSTS", ` ${host.toUpperCase()} , other.example `);
+    expect((await live(apiRequest("laundry/live", { base: `http://${host}` }))).status).toBe(200);
+
+    const ok = await login(proxied(`https://${host}`));
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get("set-cookie")).toMatch(/^__Host-laundry-admin=.+; Path=\/; HttpOnly; Secure; SameSite=Strict/);
+
+    // The proxy's scheme still has to match the browser's Origin.
+    expect((await login(proxied(`http://${host}`))).status).toBe(403);
+  });
+
+  it("reports SERVER_SETUP for an invalid session key", async () => {
+    vi.stubEnv("LAUNDRY_SESSION_KEY", "not-a-key");
+    const response = await live(apiRequest("laundry/live"));
+
+    expect(response.status).toBe(503);
+    expect((await response.json()).code).toBe("SERVER_SETUP");
+  });
+});
+
+describe("live reading", () => {
+  it("is Offline with no machines until the poller has a fresh reading", async () => {
+    noSamsung();
+    const body = await (await live(apiRequest("laundry/live"))).json();
+
+    expect(body).toMatchObject({ live: false, machines: [], tokenExpiresBy: null });
+  });
+
+  it("serves the poller's reading to anyone, without asking Samsung", async () => {
+    vi.useFakeTimers();
+
+    try {
+      healthySamsung();
+      await startPoller(":memory:");
+      await adoptToken(TOKEN, SESSION_MACHINES, []);
+      await pollOnce();
+
+      const fetch = noSamsung();
+      const body = await (await live(apiRequest("laundry/live"))).json();
+
+      expect(body).toMatchObject({ live: true, machines: [{ kind: "washer", id: 1, status: "running", remaining: 100 }] });
+      expect(Date.parse(body.tokenExpiresBy) - Date.now()).toBeGreaterThan(23 * 3600_000);
+      expect(fetch).not.toHaveBeenCalled();
+
+      // Two missed polls later, it is Offline rather than stale.
+      vi.setSystemTime(Date.now() + 25_000);
+      expect(await (await live(apiRequest("laundry/live"))).json()).toMatchObject({ live: false, machines: [] });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("admin sign-in", () => {
+  it("issues an encrypted HttpOnly cookie and signs out", async () => {
+    const response = await signIn();
+    const setCookie = response.headers.get("set-cookie")!;
+
+    expect(setCookie).toMatch(/^laundry-admin=.+; Path=\/; HttpOnly; SameSite=Strict; Max-Age=43200$/);
+    expect(setCookie).not.toContain(ADMIN.password);
+
+    const cookie = cookiePair(setCookie);
+    expect(await (await adminSession(apiRequest("admin/session", { cookie }))).json()).toEqual({ admin: true });
+    expect(await (await adminSession(apiRequest("admin/session"))).json()).toEqual({ admin: false });
+
+    const out = await logout(apiRequest("admin/logout", { method: "POST", body: {}, cookie }));
+    expect(out.headers.get("set-cookie")).toContain("Max-Age=0");
+  });
+
+  it("rejects a wrong password and locks after five tries", async () => {
+    const wrong = () => login(apiRequest("admin/login", { method: "POST", body: { ...ADMIN, password: "nope" } }));
+    const first = await wrong();
+
+    expect(first.status).toBe(401);
+    expect((await first.json()).code).toBe("BAD_LOGIN");
+
+    for (let i = 0; i < 4; i++) await wrong();
+
+    // Even the right password is refused while locked.
+    const locked = await login(apiRequest("admin/login", { method: "POST", body: ADMIN }));
+    expect(locked.status).toBe(429);
+    expect(Number(locked.headers.get("retry-after"))).toBeGreaterThan(0);
+  });
+
+  it("refuses sign-in when no admin account is configured", async () => {
+    vi.stubEnv("LAUNDRY_ADMIN_PASSWORD", "");
+    const response = await login(apiRequest("admin/login", { method: "POST", body: ADMIN }));
+
+    expect(response.status).toBe(503);
+  });
+
+  it("stops accepting a cookie once the admin account changes", async () => {
+    const cookie = await adminCookie();
+    vi.stubEnv("LAUNDRY_ADMIN_USER", "someone-else");
+
+    expect(await (await adminSession(apiRequest("admin/session", { cookie }))).json()).toEqual({ admin: false });
+  });
+});
+
+describe("admin token and log", () => {
+  it("requires an admin for the token and the log", async () => {
+    const fetch = noSamsung();
+
+    expect((await connectToken(apiRequest("admin/token", { method: "POST", body: { token: TOKEN } }))).status).toBe(401);
+    expect((await log(apiRequest("admin/log"))).status).toBe(401);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("hands a working token to the poller and never echoes it", async () => {
+    const cookie = await adminCookie();
+    healthySamsung();
+
+    const response = await connectToken(apiRequest("admin/token", { method: "POST", body: { token: `Bearer ${TOKEN}` }, cookie }));
+    const text = await response.text();
+
+    expect(response.status).toBe(200);
+    expect(text).not.toContain(TOKEN);
+    expect(JSON.parse(text)).toMatchObject({ polling: true, machineCount: 1 });
+
+    const body = await (await log(apiRequest("admin/log", { cookie }))).json();
+    expect(body.poller).toMatchObject({ polling: true, logging: true });
+    expect(body).toMatchObject({ cycles: [], outages: [] });
+  });
+
+  it("rejects a malformed token and maps Samsung errors", async () => {
+    const cookie = await adminCookie();
+    noSamsung();
+    expect((await connectToken(apiRequest("admin/token", { method: "POST", body: { token: "bad" }, cookie }))).status).toBe(400);
+
+    mockSamsung(() => new Response("expired", { status: 401 }));
+    const expired = await connectToken(apiRequest("admin/token", { method: "POST", body: { token: TOKEN }, cookie }));
+    expect(expired.status).toBe(401);
+    expect((await expired.json()).code).toBe("TOKEN_EXPIRED");
+
+    mockSamsung(() => new Response("", { status: 429, headers: { "x-ratelimit-reset": "45" } }));
+    const limited = await connectToken(apiRequest("admin/token", { method: "POST", body: { token: TOKEN }, cookie }));
+    expect(limited.status).toBe(429);
+    expect((await limited.json()).retryAfter).toBe(45);
+    expect(limited.headers.get("retry-after")).toBe("45");
+  });
+});
+
+describe("device health", () => {
+  it("is checked at most once a minute while status keeps refreshing", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+
+    try {
+      await adoptToken(TOKEN, SESSION_MACHINES, []);
+      const fetch = healthySamsung();
+      const healthCalls = () => fetch.mock.calls.filter(([url]) => String(url).endsWith("/health")).length;
+
+      await pollOnce();
+      vi.advanceTimersByTime(10_000);
+      await pollOnce();
+      expect(healthCalls()).toBe(1);
+
+      vi.advanceTimersByTime(60_000);
+      await pollOnce();
+      expect(healthCalls()).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

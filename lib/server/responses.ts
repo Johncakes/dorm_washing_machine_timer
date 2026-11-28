@@ -1,6 +1,6 @@
 import "server-only";
+import type { z } from "zod";
 import type { ApiError, ApiErrorCode } from "@/lib/laundry/types";
-import { clearedSessionCookie } from "./session";
 import { UpstreamError } from "./smartthings";
 
 const BASE_HEADERS = {
@@ -24,15 +24,31 @@ export function apiError(
   return json(body, status, extra.headers);
 }
 
+/**
+ * Reads a JSON body of at most `maxLength` characters and parses it with `schema`.
+ * Returns null for anything too long, not JSON, or the wrong shape.
+ */
+export async function readJsonBody<S extends z.ZodType>(request: Request, schema: S, maxLength = 4096): Promise<z.infer<S> | null> {
+  try {
+    const text = await request.text();
+
+    if (text.length > maxLength) return null;
+
+    const body = schema.safeParse(JSON.parse(text));
+
+    return body.success ? body.data : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Maps a failed SmartThings read to a safe, user-facing Korean error. Never echoes upstream bodies. */
-export function upstreamErrorResponse(error: UpstreamError, secure: boolean): Response {
+export function upstreamErrorResponse(error: UpstreamError): Response {
   const status = error.status;
 
   switch (status) {
     case 401:
-      return apiError("TOKEN_EXPIRED", "토큰이 만료되었거나 유효하지 않아요. 새 토큰으로 다시 연결해 주세요.", 401, {
-        headers: { "Set-Cookie": clearedSessionCookie(secure) },
-      });
+      return apiError("TOKEN_EXPIRED", "토큰이 만료되었거나 유효하지 않아요. 새 토큰으로 다시 연결해 주세요.", 401);
     case 403:
       return apiError("PERMISSION", "기기를 조회할 권한이 없어요. 같은 삼성 계정과 디바이스 보기 권한을 확인해 주세요.", 403);
     case 404:

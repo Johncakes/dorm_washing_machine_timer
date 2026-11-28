@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { areaSummary, relativeTime, statusWord } from "@/lib/laundry/format";
+import { areaSummary, statusWord, tokenWarning } from "@/lib/laundry/format";
 import { unconnectedMachines } from "@/lib/laundry/machines";
 import type { Machine } from "@/lib/laundry/types";
 
@@ -30,13 +30,14 @@ describe("areaSummary", () => {
   });
 });
 
-describe("relativeTime", () => {
+describe("tokenWarning", () => {
   const now = Date.parse(CHECKED);
+  const inMinutes = (minutes: number) => new Date(now + minutes * 60_000).toISOString();
 
-  it("says how long ago, in plain words", () => {
-    expect(relativeTime(CHECKED, now + 2_000)).toBe("방금");
-    expect(relativeTime(CHECKED, now + 12_000)).toBe("12초 전");
-    expect(relativeTime(CHECKED, now + 185_000)).toBe("3분 전");
-    expect(relativeTime(null, now)).toBeNull();
+  it("warns only without a token, after expiry, or in the last hour", () => {
+    expect(tokenWarning(null, now)).toBe("SmartThings 토큰이 연결되지 않았어요");
+    expect(tokenWarning(inMinutes(-1), now)).toBe("SmartThings 토큰이 만료됐어요");
+    expect(tokenWarning(inMinutes(45), now)).toBe("SmartThings 토큰이 늦어도 14:45에 만료돼요");
+    expect(tokenWarning(inMinutes(61), now)).toBeNull();
   });
 });
