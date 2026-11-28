@@ -1,4 +1,4 @@
-import { elapsedFraction, extensionLabel, finishTime, isSoon, isTimed, machineLabel, statusTone, statusWord } from "@/lib/laundry/format";
+import { elapsedFraction, extensionLabel, isSoon, isTimed, machineLabel, statusTone, statusWord } from "@/lib/laundry/format";
 import type { Machine, MachineKind } from "@/lib/laundry/types";
 import { UnlinkIcon } from "./icons";
 
@@ -12,8 +12,8 @@ interface MachineCardProps {
 /**
  * One square card: the machine number, a status bubble in the top-right corner
  * (green free, blue in use, red needs checking), the minutes left in blue while it
- * runs, and a short status word at the bottom left ("사용 가능", "02:35 완료 예상"
- * or just "2:35 PM" on phone-sized cards, "연결 안 됨"). Only running machines put
+ * runs, and a short status word at the bottom left ("사용 가능", "2:35 PM 완료",
+ * "연결 안 됨"; smaller with AM/PM times so they fit). Only running machines put
  * anything in the middle, so an empty middle reads as free. Only a machine
  * finishing soon is filled. Clicking any card opens its
  * details, unconnected ones included, so earlier uses stay viewable.
@@ -24,7 +24,6 @@ export function MachineCard({ machine, kind, onOpen }: MachineCardProps) {
   const word = statusWord(machine);
   const extension = extensionLabel(machine) !== null ? machine.extendedMinutes : null;
   const tone = statusTone(machine);
-  const finish = machine.status === "running" ? finishTime(machine) : null;
 
   return (
     <li className="card" data-status={machine.status} data-soon={isSoon(machine) || undefined} title={label}>
@@ -56,14 +55,7 @@ export function MachineCard({ machine, kind, onOpen }: MachineCardProps) {
 
       {word && (
         <span className="card-word" data-tone={tone === "free" || tone === "problem" ? tone : undefined}>
-          {finish ? (
-            <>
-              {finish}
-              <span className="card-word-optional"> 완료 예상</span>
-            </>
-          ) : (
-            word
-          )}
+          {word}
         </span>
       )}
 

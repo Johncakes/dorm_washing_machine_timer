@@ -17,7 +17,7 @@ import type { MachineKind } from "@/lib/laundry/types";
 export function LaundryDashboard() {
   const board = useLiveBoard();
   // Re-render every time on the page when 12/24-hour is switched.
-  useHourCycle();
+  const hourCycle = useHourCycle();
   const now = useNow(30_000);
 
   const liveMachines = withLiveMachines(board.machines);
@@ -29,7 +29,7 @@ export function LaundryDashboard() {
   const detail = selected && detailArea ? (detailArea[selected.kind][selected.id - 1] ?? null) : null;
 
   return (
-    <main className="board">
+    <main className="board" data-clock={hourCycle}>
       <header className="bar">
         <Brand />
         <div className="bar-actions">

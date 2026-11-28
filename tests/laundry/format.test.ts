@@ -10,9 +10,9 @@ const CHECKED = "2026-11-28T05:00:00Z"; // 14:00 in Korea
 describe("statusWord", () => {
   it("gives each state a short word", () => {
     expect(statusWord({ id: 1, status: "ready" })).toBe("사용 가능");
-    expect(statusWord({ id: 1, status: "running", remaining: 35, checkedAt: CHECKED })).toBe("14:35 완료 예상");
+    expect(statusWord({ id: 1, status: "running", remaining: 35, checkedAt: CHECKED })).toBe("14:35 완료");
     // Nearly done still shows the time, not a vague "soon".
-    expect(statusWord({ id: 1, status: "running", remaining: 5, checkedAt: CHECKED })).toBe("14:05 완료 예상");
+    expect(statusWord({ id: 1, status: "running", remaining: 5, checkedAt: CHECKED })).toBe("14:05 완료");
     expect(statusWord({ id: 1, status: "running", remaining: null })).toBe("사용 중");
     expect(statusWord({ id: 1, status: "paused", remaining: 20 })).toBe("일시정지");
     expect(statusWord({ id: 1, status: "offline" })).toBe("확인 필요");

@@ -73,7 +73,7 @@ export function statusWord(m: Machine): string | null {
   if (m.status === "running") {
     const finish = finishTime(m);
 
-    return finish ? `${finish} 완료 예상` : STATUS_LABELS.running;
+    return finish ? `${finish} 완료` : STATUS_LABELS.running;
   }
 
   return STATUS_LABELS[m.status];
