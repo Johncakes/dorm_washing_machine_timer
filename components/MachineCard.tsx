@@ -13,12 +13,12 @@ interface MachineCardProps {
 
 /**
  * One card: a slim header bar (a neutral tone just off the card's) with the machine
- * number on the left and a status bubble on the right (green free, blue in use, red
+ * number on the left, followed by a bell while this browser waits for a "finished"
+ * notification, and a status bubble on the right (green free, blue in use, red
  * needs checking), on top of a full square body: the minutes left in blue while it
  * runs, and a short status word at the bottom left ("사용 가능", "2:35 PM 완료",
- * "연결 안 됨"; smaller with AM/PM times so they fit), and "+8분 추가" and a bell in
- * the top-right corner while the cycle gained time or this browser waits for a
- * "finished" notification. Only running machines put
+ * "연결 안 됨"; smaller with AM/PM times so they fit), and "+8분 추가" in the
+ * top-right corner while the cycle gained time. Only running machines put
  * anything in the middle, so an empty middle reads as free. Only a machine
  * finishing soon is filled. Clicking any card opens its
  * details, unconnected ones included, so earlier uses stay viewable.
@@ -33,24 +33,24 @@ export function MachineCard({ machine, kind, alert = false, onOpen }: MachineCar
   return (
     <li className="card" data-status={machine.status} data-soon={isSoon(machine) || undefined} title={label}>
       <span className="card-head">
-        <span className="card-number">{machine.id}</span>
+        <span className="card-id">
+          <span className="card-number">{machine.id}</span>
+          {alert && (
+            <span className="card-alert" aria-hidden="true">
+              <BellIcon />
+            </span>
+          )}
+        </span>
         {tone && <span className="card-bubble" data-tone={tone} />}
       </span>
 
       {/* The original square card; the header bar sits above it. */}
       <span className="card-body">
-        {(extension || alert) && (
+        {extension && (
           <span className="card-corner" aria-hidden="true">
-            {alert && (
-              <span className="card-alert">
-                <BellIcon />
-              </span>
-            )}
-            {extension && (
-              <span className="card-extra">
-                +{extension}분<span className="card-extra-word"> 추가</span>
-              </span>
-            )}
+            <span className="card-extra">
+              +{extension}분<span className="card-extra-word"> 추가</span>
+            </span>
           </span>
         )}
 

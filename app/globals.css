@@ -466,8 +466,8 @@ svg {
 }
 
 /*
- * Slim header bar on top of the square: the number on the left, the status bubble
- * on the right. A neutral tone just off the card's; the card's overflow rounds its
+ * Slim header bar on top of the square: the number (and the bell) on the left, the
+ * status bubble on the right. A neutral tone just off the card's; the card's overflow rounds its
  * top corners.
  */
 .card-head {
@@ -479,6 +479,13 @@ svg {
   justify-content: space-between;
   padding: 0 10cqi;
   background: var(--head-bg);
+}
+
+/* The number, then the bell while a "finished" notification is set. */
+.card-id {
+  display: flex;
+  align-items: center;
+  gap: max(4px, 4cqi);
 }
 
 /* The original square card under the bar; everything below is placed inside it. */
@@ -494,7 +501,7 @@ svg {
   color: var(--sub);
 }
 
-/* Top-right corner: the bell, then "+8분 추가" when the cycle gained time. */
+/* Top-right corner: "+8분 추가" when the cycle gained time. */
 .card-corner {
   position: absolute;
   top: 9cqi;
