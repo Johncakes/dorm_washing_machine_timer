@@ -265,6 +265,54 @@ svg {
   height: 1.15em;
 }
 
+/* The 경기푸른미래관 logo stands in for the symbol and title on narrow screens. */
+.brand-logo {
+  display: none;
+  flex-shrink: 0;
+  width: auto;
+  height: 30px;
+}
+
+/* The official logo is drawn for a white ground, so in dark mode it sits on a small white plate. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .brand-logo {
+    box-sizing: content-box;
+    padding: 3px 7px;
+    border-radius: 6px;
+    background: #ffffff;
+  }
+}
+
+:root[data-theme="dark"] .brand-logo {
+  box-sizing: content-box;
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: #ffffff;
+}
+
+@media (max-width: 560px) {
+  .brand-mark {
+    display: none;
+  }
+
+  .brand-logo {
+    display: block;
+  }
+
+  /* Kept for screen readers: the logo image itself is decorative. */
+  .brand-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+  }
+}
+
 .status {
   flex-shrink: 0;
   display: flex;
