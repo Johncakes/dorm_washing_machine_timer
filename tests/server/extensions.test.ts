@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LiveMachineState, MachineStatus } from "@/lib/laundry/types";
-import { type Extension, applyExtensions } from "@/lib/server/extensions";
+import { type Extension, applyExtensions, timeIncreases } from "@/lib/server/extensions";
 
 const reading = (status: MachineStatus, remaining: number | null = null): LiveMachineState => ({
   kind: "washer",
@@ -109,5 +109,29 @@ describe("applyExtensions", () => {
     // Offline keeps the count (the card just doesn't show it while offline).
     expect(run(reading("running", 40), reading("running", 50), reading("offline"), reading("running", 49))).toEqual([0, 10, 10, 10]);
     expect(run(reading("running", 40), reading("running", 50), reading("ready"), reading("running", 73))).toEqual([0, 10, 0, 0]);
+  });
+});
+
+describe("timeIncreases", () => {
+  it("reports how much a running cycle gained in one poll", () => {
+    const tracked = new Map<string, Extension>();
+    applyExtensions(tracked, [reading("running", 40)]);
+
+    const before = new Map(tracked);
+    const after = applyExtensions(tracked, [reading("running", 52)]);
+
+    expect(timeIncreases(before, after)).toEqual([{ kind: "washer", id: 1, minutes: 12, remaining: 52 }]);
+  });
+
+  it("reports nothing for a countdown, a new cycle or a finish", () => {
+    const tracked = new Map<string, Extension>();
+    const first = applyExtensions(tracked, [reading("running", 40)]);
+
+    // The first reading of a cycle starts it; it isn't an increase.
+    expect(timeIncreases(new Map(), first)).toEqual([]);
+
+    const before = new Map(tracked);
+    expect(timeIncreases(before, applyExtensions(tracked, [reading("running", 39)]))).toEqual([]);
+    expect(timeIncreases(new Map(tracked), applyExtensions(tracked, [reading("ready")]))).toEqual([]);
   });
 });

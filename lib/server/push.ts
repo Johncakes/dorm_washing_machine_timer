@@ -6,9 +6,10 @@ import { KIND_LABELS } from "@/lib/laundry/format";
 import type { LiveMachineState, PushMachine, PushSubscriptionJson } from "@/lib/laundry/types";
 
 /**
- * Web Push for "this machine finished". A browser asks for one notification for a
+ * Web Push for "this machine finished". A browser asks for a notification for a
  * machine that is running or paused; the poller sends it the first time it reads
- * that machine as ready again, then forgets the request. Requests live in the
+ * that machine as ready again, then forgets the request. While it waits, the
+ * browser is also told each time the machine's remaining time goes up. Requests live in the
  * usage log database, so a server restart in between doesn't lose them.
  */
 
@@ -101,7 +102,14 @@ export function waitingMachines(db: DatabaseSync, endpoint: string): PushMachine
 export interface PushJob {
   subscription: PushSubscriptionJson;
   machine: PushMachine;
+  payload: PushPayload;
 }
+
+const jobFor = (row: z.infer<typeof SubscriptionRowSchema>, payload: PushPayload): PushJob => ({
+  subscription: { endpoint: row.endpoint, keys: { p256dh: row.p256dh, auth: row.auth } },
+  machine: { kind: row.kind, id: row.number },
+  payload,
+});
 
 /**
  * Takes out every request for a machine this poll reads as ready, and drops
@@ -128,10 +136,7 @@ export function claimFinished(
       if (reading.status !== "ready") continue;
 
       for (const row of z.array(SubscriptionRowSchema).parse(select.all(reading.kind, reading.id)))
-        jobs.push({
-          subscription: { endpoint: row.endpoint, keys: { p256dh: row.p256dh, auth: row.auth } },
-          machine: { kind: row.kind, id: row.number },
-        });
+        jobs.push(jobFor(row, finishedPayload(reading)));
 
       remove.run(reading.kind, reading.id);
     }
@@ -145,6 +150,26 @@ export function claimFinished(
   return jobs;
 }
 
+/** A machine whose remaining time went up in this poll. */
+export interface TimeIncrease extends PushMachine {
+  /** Minutes added by this increase. */
+  minutes: number;
+  /** Minutes left after it, if reported. */
+  remaining: number | null;
+}
+
+/** "Time went up" notifications for everyone waiting on those machines. Their finish requests stay. */
+export function increaseJobs(db: DatabaseSync, increases: readonly TimeIncrease[]): PushJob[] {
+  const select = db.prepare("SELECT endpoint, kind, number, p256dh, auth FROM push_subscriptions WHERE kind = ? AND number = ?");
+
+  return increases.flatMap((increase) =>
+    z
+      .array(SubscriptionRowSchema)
+      .parse(select.all(increase.kind, increase.id))
+      .map((row) => jobFor(row, increasedPayload(increase))),
+  );
+}
+
 // --- Sending ----------------------------------------------------------------------
 
 /** What the service worker (`public/sw.js`) turns into a notification. */
@@ -156,6 +181,8 @@ export interface PushPayload {
   url: string;
 }
 
+const machineTag = (machine: PushMachine) => `laundry-${machine.kind}-${machine.id}`;
+
 export function finishedPayload(machine: PushMachine): PushPayload {
   const name = `${KIND_LABELS[machine.kind]} ${machine.id}`;
   const what = machine.kind === "washer" ? "세탁" : "건조";
@@ -163,7 +190,19 @@ export function finishedPayload(machine: PushMachine): PushPayload {
   return {
     title: `${name} ${what} 완료`,
     body: `${name}번이 끝났어요. 세탁물을 꺼내 주세요.`,
-    tag: `laundry-${machine.kind}-${machine.id}`,
+    tag: machineTag(machine),
+    url: "/",
+  };
+}
+
+export function increasedPayload(increase: TimeIncrease): PushPayload {
+  const name = `${KIND_LABELS[increase.kind]} ${increase.id}`;
+  const left = increase.remaining !== null ? ` 이제 ${increase.remaining}분 남았어요.` : "";
+
+  return {
+    title: `${name} 시간 +${increase.minutes}분`,
+    body: `${name}번의 남은 시간이 ${increase.minutes}분 늘었어요.${left}`,
+    tag: machineTag(increase),
     url: "/",
   };
 }
@@ -196,12 +235,12 @@ export function webPushSender(config: VapidConfig): PushSender {
 }
 
 /**
- * Sends every job. Failures are logged and otherwise ignored: the request is
- * already gone, and a browser that unsubscribed (404/410) has nothing to retry.
+ * Sends every job. Failures are logged and otherwise ignored: a finish request is
+ * already gone, a missed "time went up" is not worth retrying, and a browser that unsubscribed (404/410) has nothing to retry.
  * Resolves with how many were accepted.
  */
 export async function deliver(jobs: readonly PushJob[], send: PushSender): Promise<number> {
-  const results = await Promise.allSettled(jobs.map((job) => send(job.subscription, JSON.stringify(finishedPayload(job.machine)))));
+  const results = await Promise.allSettled(jobs.map((job) => send(job.subscription, JSON.stringify(job.payload))));
 
   let accepted = 0;
 

@@ -10,6 +10,8 @@ import {
   claimFinished,
   deliver,
   finishedPayload,
+  increaseJobs,
+  increasedPayload,
   isPushEndpoint,
   removeSubscription,
   vapidConfig,
@@ -26,6 +28,20 @@ const subscription = (n: number): PushSubscriptionJson => ({
 });
 
 const reading = (id: number, status: LiveMachineState["status"], kind: LiveMachineState["kind"] = "washer") => ({ kind, id, status });
+
+/** The running washer with `remaining` minutes left. */
+const withRemaining = (remaining: number) => ({
+  components: {
+    main: {
+      "samsungce.washerOperatingState": {
+        operatingState: { value: "running" },
+        remainingTime: { value: remaining, timestamp: "2026-11-28T12:35:00Z" },
+        progress: { value: 32 },
+        washerJobPhase: { value: "wash" },
+      },
+    },
+  },
+});
 
 const readyWasher = { components: { main: { "samsungce.washerOperatingState": { operatingState: { value: "ready" } } } } };
 
@@ -146,9 +162,12 @@ describe("deliver", () => {
   it("sends the Korean finished message and counts what was accepted", async () => {
     const { sent, send } = fakeSender();
 
+    const washer3 = { kind: "washer" as const, id: 3 };
+    const dryer1 = { kind: "dryer" as const, id: 1 };
+
     const jobs = [
-      { subscription: subscription(1), machine: { kind: "washer" as const, id: 3 } },
-      { subscription: subscription(2), machine: { kind: "dryer" as const, id: 1 } },
+      { subscription: subscription(1), machine: washer3, payload: finishedPayload(washer3) },
+      { subscription: subscription(2), machine: dryer1, payload: finishedPayload(dryer1) },
     ];
 
     expect(await deliver(jobs, send)).toBe(2);
@@ -163,7 +182,8 @@ describe("deliver", () => {
 
   it("survives a gone subscription and an unreachable push service", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    const jobs = [{ subscription: subscription(1), machine: { kind: "washer" as const, id: 1 } }];
+    const washer1 = { kind: "washer" as const, id: 1 };
+    const jobs = [{ subscription: subscription(1), machine: washer1, payload: finishedPayload(washer1) }];
 
     expect(await deliver(jobs, fakeSender(410).send)).toBe(0);
     expect(error).not.toHaveBeenCalled();
@@ -174,6 +194,29 @@ describe("deliver", () => {
       }),
     ).toBe(0);
     expect(error).toHaveBeenCalledOnce();
+  });
+});
+
+describe("time increases", () => {
+  it("tells everyone waiting on the machine, and keeps their finish request", () => {
+    addSubscription(db, subscription(1), { kind: "washer", id: 1 }, "2026-11-28T12:00:00.000Z");
+    addSubscription(db, subscription(2), { kind: "dryer", id: 1 }, "2026-11-28T12:00:00.000Z");
+
+    const jobs = increaseJobs(db, [{ kind: "washer", id: 1, minutes: 7, remaining: 31 }]);
+
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]?.subscription.endpoint).toBe(subscription(1).endpoint);
+    expect(jobs[0]?.payload).toEqual({
+      title: "세탁기 1 시간 +7분",
+      body: "세탁기 1번의 남은 시간이 7분 늘었어요. 이제 31분 남았어요.",
+      tag: "laundry-washer-1",
+      url: "/",
+    });
+    expect(waitingMachines(db, subscription(1).endpoint)).toEqual([{ kind: "washer", id: 1 }]);
+  });
+
+  it("leaves out the minutes left when the machine doesn't report them", () => {
+    expect(increasedPayload({ kind: "dryer", id: 2, minutes: 10, remaining: null }).body).toBe("건조기 2번의 남은 시간이 10분 늘었어요.");
   });
 });
 
@@ -200,5 +243,32 @@ describe("poller", () => {
 
     await pollOnce();
     expect(sent).toHaveLength(1);
+  });
+
+  it("notifies when a subscribed machine's time goes up, and keeps waiting for the finish", async () => {
+    vi.stubEnv("LAUNDRY_VAPID_PUBLIC_KEY", KEYS.publicKey);
+    vi.stubEnv("LAUNDRY_VAPID_PRIVATE_KEY", KEYS.privateKey);
+    vi.stubEnv("LAUNDRY_VAPID_SUBJECT", "mailto:admin@example.com");
+
+    const { sent, send } = fakeSender();
+    usePushSender(send);
+    await adoptToken(TOKEN, SESSION_MACHINES, []);
+    addSubscription(db, subscription(1), { kind: "washer", id: 1 }, new Date().toISOString());
+
+    // 100 minutes left, then a drop of one, then up to 110: one increase of 11 minutes.
+    for (const remaining of [100, 99, 110]) {
+      clearHealthCache();
+      healthySamsung(withRemaining(remaining));
+      await pollOnce();
+    }
+
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]?.payload).toMatchObject({ title: "세탁기 1 시간 +11분" });
+
+    clearHealthCache();
+    healthySamsung(readyWasher);
+    await pollOnce();
+    await vi.waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1]?.payload).toMatchObject({ title: "세탁기 1 세탁 완료" });
   });
 });

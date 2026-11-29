@@ -40,6 +40,22 @@ export function nextExtension(previous: Extension | undefined, reading: LiveMach
 }
 
 /**
+ * Machines whose cycle gained time between `before` (the tracking ahead of a
+ * poll) and `after` (its readings with extensions applied), with how much.
+ */
+export function timeIncreases(
+  before: ReadonlyMap<string, Extension>,
+  after: readonly LiveMachineState[],
+): { kind: MachineKind; id: number; minutes: number; remaining: number | null }[] {
+  return after.flatMap((reading) => {
+    const previous = before.get(machineKey(reading));
+    const added = previous?.active ? reading.extendedTotalMinutes - previous.total : 0;
+
+    return added > 0 ? [{ kind: reading.kind, id: reading.id, minutes: added, remaining: reading.remaining }] : [];
+  });
+}
+
+/**
  * Updates `tracked` with a poll's readings and returns the readings with each
  * machine's `extendedMinutes` (latest) and `extendedTotalMinutes` filled in.
  */

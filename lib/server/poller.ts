@@ -7,8 +7,8 @@ import { databasePath, openDatabase, readMeta, writeMeta } from "./db";
 import { DeviceEntrySchema, type DeviceEntry } from "./devices";
 import { serverKey } from "./guard";
 import { readUsageLog } from "./cycles";
-import { type Extension, applyExtensions, machineKey } from "./extensions";
-import { type PushSender, claimFinished, deliver, vapidConfig, webPushSender } from "./push";
+import { type Extension, applyExtensions, machineKey, timeIncreases } from "./extensions";
+import { type PushSender, type TimeIncrease, claimFinished, deliver, increaseJobs, vapidConfig, webPushSender } from "./push";
 import { type KnownMachine, type OutageReason, currentOutage, endOutage, knownMachines, recordReadings, startOutage } from "./recorder";
 import { UpstreamError, readMachines } from "./smartthings";
 
@@ -147,6 +147,7 @@ export async function pollOnce(now = Date.now()) {
   try {
     const readings = await readMachines(state.token, state.devices);
     const observedAt = readings[0]?.state.checkedAt ?? at;
+    const before = new Map(state.extensions);
 
     const states = applyExtensions(
       state.extensions,
@@ -161,7 +162,7 @@ export async function pollOnce(now = Date.now()) {
       writeMeta(db, "last_poll_ok", observedAt);
     });
 
-    notifyFinished(states, observedAt);
+    notifySubscribers(states, timeIncreases(before, states), observedAt);
   } catch (error) {
     const failure = error instanceof UpstreamError ? error : new UpstreamError(503);
 
@@ -182,17 +183,18 @@ export async function pollOnce(now = Date.now()) {
 }
 
 /**
- * Sends the "finished" notifications for machines this poll read as ready. Runs
- * in the background so a slow push service never delays the next poll.
+ * Sends the "finished" notifications for machines this poll read as ready, and
+ * "time went up" ones for machines that gained time. Runs in the background so a
+ * slow push service never delays the next poll.
  */
-function notifyFinished(states: readonly LiveMachineState[], at: string) {
+function notifySubscribers(states: readonly LiveMachineState[], increases: readonly TimeIncrease[], at: string) {
   const config = vapidConfig();
   const send = state.pushSender ?? (config ? webPushSender(config) : null);
 
   if (!send) return;
 
   logSafely((db) => {
-    const jobs = claimFinished(db, states, at);
+    const jobs = [...increaseJobs(db, increases), ...claimFinished(db, states, at)];
 
     if (jobs.length > 0) void deliver(jobs, send);
   });

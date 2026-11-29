@@ -58,9 +58,9 @@ export function pushHint(support: PushSupport, waiting: boolean, status: Machine
 
   if (support === "server-off") return null;
 
-  if (waiting) return "끝나면 이 기기로 알림을 한 번 보내 드려요.";
+  if (waiting) return "시간이 늘어나거나 끝나면 이 기기로 알려 드려요.";
 
   if (status !== "running" && status !== "paused") return null;
 
-  return "작동이 끝나면 알림을 받을 수 있어요.";
+  return "시간이 늘어나거나 작동이 끝나면 알림을 받을 수 있어요.";
 }
