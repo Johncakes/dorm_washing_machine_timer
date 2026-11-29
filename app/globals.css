@@ -707,10 +707,14 @@ svg {
   color: var(--faint);
 }
 
-/* Not connected: a broken chain in the middle, with the red bubble and "연결 안 됨". */
+/*
+ * Not connected: a broken chain above the red "연결 안 됨", centred in the space
+ * between the header bar and that word (the bottom inset is the word's bottom
+ * offset plus its line: font size x 1.2), so the gaps above and below match.
+ */
 .card-unlink {
   position: absolute;
-  inset: 0;
+  inset: 0 0 calc(10cqi + max(10px, 11cqi) * 1.2);
   display: grid;
   place-items: center;
   color: var(--faint);
