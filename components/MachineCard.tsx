@@ -12,12 +12,12 @@ interface MachineCardProps {
 }
 
 /**
- * One square card under a slim header bar (a neutral tone just off the card's) that
- * holds the status bubble (green free, blue in use, red needs checking) and the
- * machine number. Below it: the minutes left in blue while it
+ * One card: a slim header bar (a neutral tone just off the card's) with the machine
+ * number on the left and a status bubble on the right (green free, blue in use, red
+ * needs checking), on top of a full square body: the minutes left in blue while it
  * runs, and a short status word at the bottom left ("사용 가능", "2:35 PM 완료",
- * "연결 안 됨"; smaller with AM/PM times so they fit). "+8분 추가" and a bell sit at
- * the bar's right end while the cycle gained time or this browser waits for a
+ * "연결 안 됨"; smaller with AM/PM times so they fit), and "+8분 추가" and a bell in
+ * the top-right corner while the cycle gained time or this browser waits for a
  * "finished" notification. Only running machines put
  * anything in the middle, so an empty middle reads as free. Only a machine
  * finishing soon is filled. Clicking any card opens its
@@ -33,45 +33,48 @@ export function MachineCard({ machine, kind, alert = false, onOpen }: MachineCar
   return (
     <li className="card" data-status={machine.status} data-soon={isSoon(machine) || undefined} title={label}>
       <span className="card-head">
-        {tone && <span className="card-bubble" data-tone={tone} />}
         <span className="card-number">{machine.id}</span>
+        {tone && <span className="card-bubble" data-tone={tone} />}
       </span>
 
-      {(extension || alert) && (
-        <span className="card-corner" aria-hidden="true">
-          {alert && (
-            <span className="card-alert">
-              <BellIcon />
-            </span>
-          )}
-          {extension && (
-            <span className="card-extra">
-              +{extension}분<span className="card-extra-word"> 추가</span>
-            </span>
-          )}
-        </span>
-      )}
+      {/* The original square card; the header bar sits above it. */}
+      <span className="card-body">
+        {(extension || alert) && (
+          <span className="card-corner" aria-hidden="true">
+            {alert && (
+              <span className="card-alert">
+                <BellIcon />
+              </span>
+            )}
+            {extension && (
+              <span className="card-extra">
+                +{extension}분<span className="card-extra-word"> 추가</span>
+              </span>
+            )}
+          </span>
+        )}
 
-      {isTimed(machine) && (
-        <span className="card-time">
-          {machine.remaining}
-          <small>분</small>
-        </span>
-      )}
+        {isTimed(machine) && (
+          <span className="card-time">
+            {machine.remaining}
+            <small>분</small>
+          </span>
+        )}
 
-      {machine.status === "unknown" && (
-        <span className="card-unlink">
-          <UnlinkIcon />
-        </span>
-      )}
+        {machine.status === "unknown" && (
+          <span className="card-unlink">
+            <UnlinkIcon />
+          </span>
+        )}
 
-      {word && (
-        <span className="card-word" data-tone={tone === "free" || tone === "problem" ? tone : undefined}>
-          {word}
-        </span>
-      )}
+        {word && (
+          <span className="card-word" data-tone={tone === "free" || tone === "problem" ? tone : undefined}>
+            {word}
+          </span>
+        )}
 
-      {machine.status === "running" && elapsed !== null && <span className="card-progress" style={{ inlineSize: `${elapsed * 100}%` }} />}
+        {machine.status === "running" && elapsed !== null && <span className="card-progress" style={{ inlineSize: `${elapsed * 100}%` }} />}
+      </span>
 
       {/* Covers the whole card, so anywhere on it opens the details. */}
       <button

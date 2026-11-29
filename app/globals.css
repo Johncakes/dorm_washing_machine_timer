@@ -138,7 +138,9 @@ svg {
 /* ---- Board: always one screen ------------------------------------------ */
 
 /*
- * --s is the card size: the largest square that fits everything on one screen.
+ * --s is the size of a card's square body: the largest square that fits everything
+ * on one screen. Each card is that square plus its header bar (--head) on top, so
+ * the height limits leave room for one bar per row: 16px, or 0.16 of --s when larger.
  * Default: areas stacked, row labels on the left.
  * Portrait (phones): areas stacked, row labels above each row.
  * Very wide (over 2:1): areas side by side.
@@ -146,7 +148,13 @@ svg {
 .board {
   --gap: clamp(6px, 1vmin, 10px);
   --label: 44px;
-  --s: min(200px, (100vw - 40px - var(--label) - 12px - 4 * var(--gap)) / 5, (100dvh - 236px - 2 * var(--gap)) / 4);
+  --s: min(
+    200px,
+    (100vw - 40px - var(--label) - 12px - 4 * var(--gap)) / 5,
+    (100dvh - 236px - 2 * var(--gap)) / 4 - 16px,
+    (100dvh - 236px - 2 * var(--gap)) / 4.64
+  );
+  --head: max(16px, var(--s) * 0.16);
 
   height: 100dvh;
   display: flex;
@@ -157,7 +165,8 @@ svg {
 
 @media (orientation: portrait) {
   .board {
-    --s: min(150px, (100vw - 32px - 4 * var(--gap)) / 5, (100dvh - 330px) / 4);
+    --s: min(150px, (100vw - 32px - 4 * var(--gap)) / 5, (100dvh - 330px) / 4 - 16px, (100dvh - 330px) / 4.64);
+    --head: max(16px, var(--s) * 0.16);
 
     padding: 14px 16px;
   }
@@ -165,7 +174,13 @@ svg {
 
 @media (min-aspect-ratio: 2/1) {
   .board {
-    --s: min(220px, (100vw - 40px - 64px - 2 * (var(--label) + 12px) - 8 * var(--gap)) / 10, (100dvh - 170px - var(--gap)) / 2);
+    --s: min(
+      220px,
+      (100vw - 40px - 64px - 2 * (var(--label) + 12px) - 8 * var(--gap)) / 10,
+      (100dvh - 170px - var(--gap)) / 2 - 16px,
+      (100dvh - 170px - var(--gap)) / 2.32
+    );
+    --head: max(16px, var(--s) * 0.16);
   }
 }
 
@@ -440,11 +455,9 @@ svg {
 /* ---- Card -------------------------------------------------------------- */
 
 .card {
-  --head: max(16px, 18cqi);
-
   position: relative;
   width: var(--s);
-  height: var(--s);
+  height: calc(var(--s) + var(--head));
   container-type: size;
   overflow: hidden;
   border-radius: var(--radius);
@@ -453,9 +466,9 @@ svg {
 }
 
 /*
- * Slim header bar on the card's top edge: the status bubble, then the number. A
- * neutral tone just off the card's; the card's overflow rounds its top corners.
- * --head is set on .card itself, so its cqi units are the card's size.
+ * Slim header bar on top of the square: the number on the left, the status bubble
+ * on the right. A neutral tone just off the card's; the card's overflow rounds its
+ * top corners.
  */
 .card-head {
   position: absolute;
@@ -463,9 +476,15 @@ svg {
   height: var(--head);
   display: flex;
   align-items: center;
-  gap: max(5px, 5cqi);
+  justify-content: space-between;
   padding: 0 10cqi;
   background: var(--head-bg);
+}
+
+/* The original square card under the bar; everything below is placed inside it. */
+.card-body {
+  position: absolute;
+  inset: var(--head) 0 0;
 }
 
 .card-number {
@@ -475,12 +494,11 @@ svg {
   color: var(--sub);
 }
 
-/* Right end of the header bar: the bell, then "+8분 추가" when the cycle gained time. */
+/* Top-right corner: the bell, then "+8분 추가" when the cycle gained time. */
 .card-corner {
   position: absolute;
-  top: 0;
+  top: 9cqi;
   right: 9cqi;
-  height: var(--head);
   display: flex;
   align-items: center;
   gap: max(4px, 4cqi);
