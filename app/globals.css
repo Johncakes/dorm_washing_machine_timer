@@ -3,8 +3,9 @@
 /*
  * Colour roles are fixed:
  *   blue  = time / in use (big minutes, progress, a card that is nearly done)
- *   green = free (the status bubble and a word only, never a large shape)
- *   red   = needs checking (the status bubble and a word only)
+ *   green = free (the status bubble, a word, or a card's slim header bar only)
+ *   red   = needs checking (the status bubble, a word, or a card's header bar only)
+ * The *-fill tokens are the header bar backgrounds: dark enough for white text.
  * Everything else is grey. Surfaces are flat: tone, not borders or shadows.
  */
 
@@ -24,6 +25,9 @@
   --blue-soft: #e8eef9;
   --green: #2f9638;
   --red: #e5483e;
+  --green-fill: #2a8a32;
+  --red-fill: #d43a30;
+  --grey-fill: #6b7684;
   --radius: 8px;
   --font: Pretendard, "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
 }
@@ -43,6 +47,9 @@
     --blue-soft: #1b2a4a;
     --green: #4cb956;
     --red: #f2665c;
+    --green-fill: #2b7a32;
+    --red-fill: #b8352c;
+    --grey-fill: #4e5968;
   }
 }
 
@@ -60,6 +67,9 @@
   --blue-soft: #1b2a4a;
   --green: #4cb956;
   --red: #f2665c;
+  --green-fill: #2b7a32;
+  --red-fill: #b8352c;
+  --grey-fill: #4e5968;
 }
 
 /* ---- Base -------------------------------------------------------------- */
@@ -437,6 +447,8 @@ svg {
 /* ---- Card -------------------------------------------------------------- */
 
 .card {
+  --head: max(16px, 19cqi);
+
   position: relative;
   width: var(--s);
   height: var(--s);
@@ -447,20 +459,81 @@ svg {
   color: var(--ink);
 }
 
-.card-number {
+/*
+ * Header bar on the card's top edge: the machine on the left, its status word on the
+ * right, filled by status. The card's overflow clips it to the rounded top corners.
+ * --head is set on .card itself, so its cqi units are the card's size.
+ */
+.card-head {
   position: absolute;
-  top: 9cqi;
-  left: 10cqi;
-  font-size: max(11px, 12cqi);
-  font-weight: 600;
+  inset: 0 0 auto;
+  height: var(--head);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: max(4px, 4cqi);
+  padding: 0 max(5px, 7cqi);
+  font-size: max(9px, 10cqi);
+  font-weight: 700;
   line-height: 1;
-  color: var(--sub);
+  white-space: nowrap;
+  color: #fff;
+  background: var(--grey-fill);
 }
 
-/* Top-right corner: "+8분 추가" when the cycle gained time, then the status bubble. */
+.card-head[data-tone="free"] {
+  background: var(--green-fill);
+}
+
+.card-head[data-tone="busy"] {
+  background: var(--blue-fill);
+}
+
+.card-head[data-tone="problem"] {
+  background: var(--red-fill);
+}
+
+/* Paused: in use, but the time is held, so grey like its minutes. */
+.card[data-status="paused"] .card-head {
+  background: var(--grey-fill);
+}
+
+.card-name {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.card-word {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Small cards (phones) drop "완료": the blue bar already says it is running. */
+@container (max-width: 110px) {
+  .card-word-suffix {
+    display: none;
+  }
+
+  .card-head {
+    padding: 0 4px;
+    font-size: 9px;
+    letter-spacing: -0.02em;
+  }
+}
+
+/* "6:22 PM 완료" is longer than "18:22 완료": a smaller word keeps it on the bar. */
+.board[data-clock="12"] .card[data-status="running"] .card-word {
+  font-size: 0.9em;
+  letter-spacing: -0.03em;
+}
+
+/* Under the header on the right: the bell, then "+8분 추가" when the cycle gained time. */
 .card-corner {
   position: absolute;
-  top: 9cqi;
+  top: calc(var(--head) + 7cqi);
   right: 9cqi;
   display: flex;
   align-items: center;
@@ -480,7 +553,7 @@ svg {
   height: 100%;
 }
 
-/* Green free, blue in use (running or paused), red needs checking. */
+/* The detail pop-up's status dot: green free, blue in use, red needs checking. */
 .card-bubble {
   flex-shrink: 0;
   width: max(8px, 8cqi);
@@ -524,7 +597,7 @@ svg {
 
 .card-time {
   position: absolute;
-  inset: 0 0 8cqi;
+  inset: var(--head) 0 3cqi;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -541,36 +614,6 @@ svg {
   font-size: 0.45em;
   font-weight: 600;
   letter-spacing: 0;
-}
-
-.card-word {
-  position: absolute;
-  left: 10cqi;
-  right: 6cqi;
-  bottom: 10cqi;
-  display: flex;
-  align-items: center;
-  gap: max(3px, 3cqi);
-  font-size: max(10px, 11cqi);
-  font-weight: 600;
-  line-height: 1.2;
-  color: var(--muted);
-  white-space: nowrap;
-  overflow: hidden;
-}
-
-/* "6:22 PM 완료" is longer than "18:22 완료": a smaller line keeps it on the card. */
-.board[data-clock="12"] .card[data-status="running"] .card-word {
-  font-size: max(8.5px, 9cqi);
-  letter-spacing: -0.02em;
-}
-
-.card-word[data-tone="free"] {
-  color: var(--green);
-}
-
-.card-word[data-tone="problem"] {
-  color: var(--red);
 }
 
 .card-progress {
@@ -604,19 +647,15 @@ svg {
   background: var(--blue-soft);
 }
 
-.card[data-soon] .card-word {
-  color: var(--blue);
-}
-
 /* Paused: time kept, but grey. */
 .card[data-status="paused"] .card-time {
   color: var(--faint);
 }
 
-/* Not connected: a broken chain in the middle, with the red bubble and "연결 안 됨". */
+/* Not connected: a broken chain in the middle, under the red "연결 안 됨" header. */
 .card-unlink {
   position: absolute;
-  inset: 0;
+  inset: var(--head) 0 0;
   display: grid;
   place-items: center;
   color: var(--faint);
