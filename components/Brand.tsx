@@ -10,7 +10,8 @@ export function Brand() {
     <h1 className="brand">
       <Image className="brand-mark" src="/gyeonggi-symbol.png" alt="" width={517} height={190} priority />
       <span className="brand-text">경기푸른미래관 세탁 모니터링</span>
-      <Image className="brand-logo" src="/gbfh-logo.png" alt="" width={203} height={57} priority />
+      <Image className="brand-logo brand-logo-light" src="/gbfh-logo.png" alt="" width={203} height={57} priority />
+      <Image className="brand-logo brand-logo-dark" src="/gbfh-logo-dark.png" alt="" width={203} height={57} priority />
     </h1>
   );
 }

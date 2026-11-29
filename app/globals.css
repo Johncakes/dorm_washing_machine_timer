@@ -273,29 +273,20 @@ svg {
   height: 30px;
 }
 
-/* The official logo is drawn for a white ground, so in dark mode it sits on a small white plate. */
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .brand-logo {
-    box-sizing: content-box;
-    padding: 3px 7px;
-    border-radius: 6px;
-    background: #ffffff;
-  }
-}
-
-:root[data-theme="dark"] .brand-logo {
-  box-sizing: content-box;
-  padding: 3px 7px;
-  border-radius: 6px;
-  background: #ffffff;
-}
-
 @media (max-width: 560px) {
   .brand-mark {
     display: none;
   }
 
-  .brand-logo {
+  .brand-logo-light {
+    display: block;
+  }
+
+  :root[data-theme="dark"] .brand-logo-light {
+    display: none;
+  }
+
+  :root[data-theme="dark"] .brand-logo-dark {
     display: block;
   }
 
@@ -310,6 +301,17 @@ svg {
     clip: rect(0 0 0 0);
     white-space: nowrap;
     border: 0;
+  }
+}
+
+/* Dark themes use the logo version with light lettering. */
+@media (max-width: 560px) and (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .brand-logo-light {
+    display: none;
+  }
+
+  :root:not([data-theme="light"]) .brand-logo-dark {
+    display: block;
   }
 }
 
