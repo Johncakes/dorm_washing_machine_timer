@@ -48,6 +48,37 @@ export function defaultLayout(): LayoutSlot[] {
 export const rowSlots = <S extends { area: AreaName; kind: MachineKind }>(layout: readonly S[], area: AreaName, kind: MachineKind): S[] =>
   layout.filter((slot) => slot.area === area && slot.kind === kind);
 
+/** Names every slot by its place in its row, top to bottom: the first washer of an area is "1". */
+export function numberByPosition<S extends { area: AreaName; kind: MachineKind; name: string }>(layout: readonly S[]): S[] {
+  const counts = new Map<string, number>();
+
+  return layout.map((slot) => {
+    const row = `${slot.area}:${slot.kind}`;
+    const n = (counts.get(row) ?? 0) + 1;
+
+    counts.set(row, n);
+
+    return { ...slot, name: String(n) };
+  });
+}
+
+/**
+ * Links a SmartThings machine to the slot at `index`. A machine can only be in
+ * one place: if another slot had it, that slot gets this slot's previous machine
+ * (the two swap), or nothing if this slot had none.
+ */
+export function linkDevice<S extends { deviceId: string | null }>(slots: readonly S[], index: number, deviceId: string | null): S[] {
+  const previous = slots[index]?.deviceId ?? null;
+
+  return slots.map((slot, i) => {
+    if (i === index) return { ...slot, deviceId };
+
+    if (deviceId !== null && slot.deviceId === deviceId) return { ...slot, deviceId: previous };
+
+    return slot;
+  });
+}
+
 /** The most machines in any one row, so every row's cards are the same size. */
 export function widestRow(layout: readonly LayoutSlot[]): number {
   let widest = 0;

@@ -222,7 +222,7 @@ describe("admin devices", () => {
     expect((await saveDevices(apiRequest("admin/devices", { method: "PUT", body: { slots: [] } }))).status).toBe(401);
   });
 
-  it("links a new token's machines, then shows renames, removals and maintenance on the dashboard", async () => {
+  it("links a new token's machines, then shows removals and maintenance on the dashboard, numbered by position", async () => {
     const cookie = await adminCookie();
     healthySamsung();
 
@@ -233,19 +233,19 @@ describe("admin devices", () => {
     expect(before.slots).toContainEqual(expect.objectContaining({ kind: "washer", id: 1, deviceId: DEVICE_ID }));
 
     const slots = before.slots
-      .filter((slot: { area: string }) => slot.area === "다산")
-      .map((slot: { kind: string; id: number }) =>
-        slot.kind === "washer" && slot.id === 1 ? { ...slot, name: "A", maintenance: true } : slot,
-      );
+      .filter((slot: { area: string; kind: string; id: number }) => slot.area === "다산" && !(slot.kind === "washer" && slot.id === 2))
+      .map((slot: { kind: string; id: number }) => (slot.kind === "washer" && slot.id === 1 ? { ...slot, maintenance: true } : slot));
 
     const saved = await saveDevices(apiRequest("admin/devices", { method: "PUT", body: { slots }, cookie }));
 
     expect(saved.status).toBe(200);
 
     const board = await (await live(apiRequest("laundry/live"))).json();
-    expect(board.layout).toHaveLength(10);
+    expect(board.layout).toHaveLength(9);
     expect(board.layout[0]).not.toHaveProperty("deviceId");
-    expect(board.layout).toContainEqual({ id: 1, area: "다산", kind: "washer", name: "A", maintenance: true });
+    expect(board.layout).toContainEqual({ id: 1, area: "다산", kind: "washer", name: "1", maintenance: true });
+    // Washer 2 was removed, so the machine below it is now number 2.
+    expect(board.layout).toContainEqual({ id: 3, area: "다산", kind: "washer", name: "2", maintenance: false });
   });
 
   it("fetches SmartThings names once for a token stored without them", async () => {

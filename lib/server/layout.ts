@@ -1,7 +1,7 @@
 import "server-only";
 import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
-import { AREAS, MAX_SLOTS_PER_ROW, MAX_SLOT_ID, ROW_KINDS, defaultLayout, rowSlots } from "@/lib/laundry/machines";
+import { AREAS, MAX_SLOTS_PER_ROW, MAX_SLOT_ID, ROW_KINDS, defaultLayout, numberByPosition, rowSlots } from "@/lib/laundry/machines";
 import { AdminSlotSchema } from "@/lib/laundry/schemas";
 import type { AdminDevicesRequest, AdminSlot, LayoutSlot, MachineKind, SmartThingsMachine } from "@/lib/laundry/types";
 import { readMeta, writeMeta } from "./db";
@@ -198,7 +198,9 @@ export function applyLayoutEdit(
       const unchanged = byKey.get(key)?.deviceId === edit.deviceId;
 
       // A device the token doesn't list can only stay where it already was.
-      if (listed ? listed.kind !== edit.kind : !unchanged) return fail("세탁기에는 세탁기만, 건조기에는 건조기만 연결할 수 있어요.");
+      if (!listed && !unchanged) return fail("지금 토큰에 없는 기기는 다른 칸으로 옮길 수 없어요.");
+
+      if (listed && listed.kind !== edit.kind) return fail("세탁기에는 세탁기만, 건조기에는 건조기만 연결할 수 있어요.");
     }
 
     result.push({ id, area: edit.area, kind: edit.kind, name: edit.name, maintenance: edit.maintenance, deviceId: edit.deviceId });
@@ -208,5 +210,6 @@ export function applyLayoutEdit(
     for (const kind of ROW_KINDS)
       if (rowSlots(result, area.name, kind).length > MAX_SLOTS_PER_ROW) return fail(`한 줄에는 ${MAX_SLOTS_PER_ROW}대까지 둘 수 있어요.`);
 
-  return { ok: true, slots: result };
+  // Machines are numbered by their place in the row; a sent name is ignored.
+  return { ok: true, slots: numberByPosition(result) };
 }

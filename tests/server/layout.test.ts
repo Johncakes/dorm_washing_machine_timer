@@ -85,12 +85,12 @@ describe("applyLayoutEdit", () => {
     { kind: "dryer" as const, deviceId: DRYER, label: "Dryer 1" },
   ];
 
-  it("renames, removes, marks maintenance and gives new machines ids no one has used", () => {
+  it("numbers by position, removes, marks maintenance and gives new machines ids no one has used", () => {
     const edit = applyLayoutEdit(
       {
         slots: [
           { ...current[0]!, name: "A", maintenance: true },
-          { id: null, area: "율곡", kind: "washer", name: "1", maintenance: false, deviceId: B },
+          { id: null, area: "율곡", kind: "washer", name: "9", maintenance: false, deviceId: B },
           current[2]!,
         ],
       },
@@ -102,7 +102,8 @@ describe("applyLayoutEdit", () => {
     expect(edit).toEqual({
       ok: true,
       slots: [
-        { ...current[0], name: "A", maintenance: true },
+        // Typed names are ignored: each machine is its place in the row.
+        { ...current[0], name: "1", maintenance: true },
         { id: 8, area: "율곡", kind: "washer", name: "1", maintenance: false, deviceId: B },
         current[2],
       ],

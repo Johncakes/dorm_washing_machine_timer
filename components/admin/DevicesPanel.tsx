@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { adminApi } from "@/lib/laundry/api-client";
 import { KIND_LABELS } from "@/lib/laundry/format";
-import { AREAS, type AreaName, MAX_NAME_LENGTH, MAX_SLOTS_PER_ROW, ROW_KINDS, rowSlots } from "@/lib/laundry/machines";
+import { AREAS, type AreaName, MAX_SLOTS_PER_ROW, ROW_KINDS, linkDevice, numberByPosition, rowSlots } from "@/lib/laundry/machines";
 import type { AdminDevicesResponse, AdminSlot, MachineKind, SmartThingsMachine } from "@/lib/laundry/types";
 
 /** A slot being edited. New ones have no id until saved; `key` keeps React rows stable. */
@@ -34,9 +34,10 @@ interface DevicesPanelProps {
 }
 
 /**
- * The dashboard's machine list: for each area, add, remove or rename washers and
- * dryers, link each to a SmartThings machine, and put one under maintenance.
- * Nothing changes on the dashboard until "저장".
+ * The dashboard's machine list: for each area, add or remove washers and dryers,
+ * link each to a SmartThings machine, and put one under maintenance. Machines
+ * are numbered by their place in the row, top to bottom. Nothing changes on the
+ * dashboard until "저장".
  */
 export function DevicesPanel({ reload, onSaved, onSignedOut }: DevicesPanelProps) {
   const [draft, setDraft] = useState<DraftSlot[] | null>(null);
@@ -71,24 +72,28 @@ export function DevicesPanel({ reload, onSaved, onSignedOut }: DevicesPanelProps
 
   const dirty = snapshot(draft) !== snapshot(toDraft(saved));
 
-  const update = (key: string, change: Partial<DraftSlot>) => {
+  const change = (next: DraftSlot[]) => {
     setFeedback(null);
-    setDraft(draft.map((slot) => (slot.key === key ? { ...slot, ...change } : slot)));
+    setDraft(numberByPosition(next));
   };
 
-  const remove = (key: string) => {
-    setFeedback(null);
-    setDraft(draft.filter((slot) => slot.key !== key));
-  };
+  const update = (key: string, fields: Partial<DraftSlot>) =>
+    change(draft.map((slot) => (slot.key === key ? { ...slot, ...fields } : slot)));
 
-  const add = (area: AreaName, kind: MachineKind) => {
-    const row = rowSlots(draft, area, kind);
-    // One past the highest number used as a name in this row, so a sixth machine is "6".
-    const n = Math.max(row.length, ...row.map((slot) => Number(slot.name)).filter(Number.isInteger)) + 1;
+  /** Links a machine here, taking it from (or swapping with) any slot that had it. */
+  const link = (key: string, deviceId: string | null) =>
+    change(
+      linkDevice(
+        draft,
+        draft.findIndex((slot) => slot.key === key),
+        deviceId,
+      ),
+    );
 
-    setFeedback(null);
-    setDraft([...draft, { id: null, area, kind, name: String(n), deviceId: null, maintenance: false, key: `new-${nextKey++}` }]);
-  };
+  const remove = (key: string) => change(draft.filter((slot) => slot.key !== key));
+
+  const add = (area: AreaName, kind: MachineKind) =>
+    change([...draft, { id: null, area, kind, name: "", deviceId: null, maintenance: false, key: `new-${nextKey++}` }]);
 
   const save = async () => {
     setBusy(true);
@@ -142,7 +147,8 @@ export function DevicesPanel({ reload, onSaved, onSignedOut }: DevicesPanelProps
                         slot={slot}
                         smartThings={smartThings}
                         draft={draft}
-                        onChange={(change) => update(slot.key, change)}
+                        onLink={(deviceId) => link(slot.key, deviceId)}
+                        onMaintenance={(maintenance) => update(slot.key, { maintenance })}
                         onRemove={() => remove(slot.key)}
                       />
                     ))}
@@ -181,15 +187,15 @@ interface DeviceRowProps {
   slot: DraftSlot;
   smartThings: readonly SmartThingsMachine[];
   draft: readonly DraftSlot[];
-  onChange: (change: Partial<DraftSlot>) => void;
+  onLink: (deviceId: string | null) => void;
+  onMaintenance: (maintenance: boolean) => void;
   onRemove: () => void;
 }
 
-/** One machine: its name, the SmartThings machine it reads, maintenance, and remove. */
-function DeviceRow({ slot, smartThings, draft, onChange, onRemove }: DeviceRowProps) {
+/** One machine: its number, the SmartThings machine it reads, maintenance, and remove. */
+function DeviceRow({ slot, smartThings, draft, onLink, onMaintenance, onRemove }: DeviceRowProps) {
   const options = smartThings.filter((machine) => machine.kind === slot.kind);
   const listed = slot.deviceId === null || options.some((machine) => machine.deviceId === slot.deviceId);
-  const nameId = `device-name-${slot.key}`;
   const linkId = `device-link-${slot.key}`;
 
   /** Where else a SmartThings machine is linked in the draft, if anywhere. */
@@ -201,43 +207,28 @@ function DeviceRow({ slot, smartThings, draft, onChange, onRemove }: DeviceRowPr
 
   return (
     <li className="device-edit" data-maintenance={slot.maintenance || undefined}>
-      <label className="visually-hidden" htmlFor={nameId}>
-        이름
-      </label>
-      <input
-        id={nameId}
-        className="device-name-input"
-        value={slot.name}
-        maxLength={MAX_NAME_LENGTH}
-        required
-        onChange={(event) => onChange({ name: event.target.value })}
-      />
+      <span className="device-number">{slot.name}</span>
 
       <label className="visually-hidden" htmlFor={linkId}>
-        SmartThings 기기
+        {KIND_LABELS[slot.kind]} {slot.name} SmartThings 기기
       </label>
-      <select
-        id={linkId}
-        className="device-link"
-        value={slot.deviceId ?? ""}
-        onChange={(event) => onChange({ deviceId: event.target.value || null })}
-      >
+      <select id={linkId} className="device-link" value={slot.deviceId ?? ""} onChange={(event) => onLink(event.target.value || null)}>
         <option value="">연결 안 함</option>
         {!listed && slot.deviceId && <option value={slot.deviceId}>지금 토큰에 없는 기기</option>}
         {options.map((machine) => {
           const elsewhere = linkedElsewhere(machine.deviceId);
 
           return (
-            <option key={machine.deviceId} value={machine.deviceId} disabled={elsewhere !== null}>
+            <option key={machine.deviceId} value={machine.deviceId}>
               {machine.label ?? `이름 없는 기기 (${machine.deviceId.slice(0, 4)})`}
-              {elsewhere ? ` (${elsewhere}에 연결됨)` : ""}
+              {elsewhere ? ` (지금 ${elsewhere})` : ""}
             </option>
           );
         })}
       </select>
 
       <label className="device-toggle">
-        <input type="checkbox" checked={slot.maintenance} onChange={(event) => onChange({ maintenance: event.target.checked })} />
+        <input type="checkbox" checked={slot.maintenance} onChange={(event) => onMaintenance(event.target.checked)} />
         점검 중
       </label>
 

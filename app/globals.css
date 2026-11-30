@@ -982,7 +982,7 @@ svg {
 /* One machine: name, SmartThings link, maintenance, remove. */
 .device-edit {
   display: grid;
-  grid-template-columns: 64px minmax(0, 1fr) auto auto;
+  grid-template-columns: 28px minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 8px;
   padding: 6px 8px;
@@ -995,7 +995,12 @@ svg {
   opacity: 0.7;
 }
 
-.device-name-input,
+.device-number {
+  padding-left: 6px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
 .device-link {
   min-width: 0;
   padding: 7px 8px;
@@ -1004,10 +1009,6 @@ svg {
   background: var(--surface);
   color: var(--ink);
   font: inherit;
-}
-
-.device-name-input {
-  font-weight: 700;
 }
 
 .device-toggle {
@@ -1067,7 +1068,7 @@ svg {
 
 @media (max-width: 480px) {
   .device-edit {
-    grid-template-columns: 56px minmax(0, 1fr) auto;
+    grid-template-columns: 28px minmax(0, 1fr) auto;
   }
 
   .device-toggle {
