@@ -256,7 +256,10 @@ function notifySubscribers(states: readonly LiveMachineState[], increases: reado
   if (!send) return;
 
   logSafely((db) => {
-    const jobs = [...increaseJobs(db, increases), ...claimFinished(db, states, at)];
+    const jobs = [
+      ...increaseJobs(db, increases),
+      ...claimFinished(db, states, at, (machine) => state.layout.find((slot) => slot.kind === machine.kind && slot.id === machine.id)),
+    ];
 
     if (jobs.length > 0) void deliver(jobs, send);
   });

@@ -1,5 +1,5 @@
 // Service worker for "this machine finished" notifications. The server sends a
-// JSON payload { title, body, tag, url } (see lib/server/push.ts finishedPayload).
+// JSON payload { title, body, tag, url } (see lib/server/push.ts finishedPayload; body may be empty).
 
 self.addEventListener("push", (event) => {
   let data = {};

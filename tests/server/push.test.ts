@@ -163,21 +163,20 @@ describe("deliver", () => {
     const { sent, send } = fakeSender();
 
     const washer3 = { kind: "washer" as const, id: 3 };
-    const dryer1 = { kind: "dryer" as const, id: 1 };
+    const dryer8 = { kind: "dryer" as const, id: 8 };
 
     const jobs = [
-      { subscription: subscription(1), machine: washer3, payload: finishedPayload(washer3) },
-      { subscription: subscription(2), machine: dryer1, payload: finishedPayload(dryer1) },
+      { subscription: subscription(1), machine: washer3, payload: finishedPayload(washer3, { area: "다산", name: "3" }) },
+      { subscription: subscription(2), machine: dryer8, payload: finishedPayload(dryer8, { area: "율곡", name: "3" }) },
     ];
 
     expect(await deliver(jobs, send)).toBe(2);
-    expect(sent[0]?.payload).toEqual({
-      title: "세탁기 3 세탁 완료",
-      body: "세탁기 3번이 끝났어요. 세탁물을 꺼내 주세요.",
-      tag: "laundry-washer-3",
-      url: "/",
-    });
-    expect(sent[1]?.payload).toEqual(finishedPayload({ kind: "dryer", id: 1 }));
+    expect(sent[0]?.payload).toEqual({ title: "다산관 3번 세탁기 끝났어요", body: "", tag: "laundry-washer-3", url: "/" });
+    expect(sent[1]?.payload).toEqual({ title: "율곡관 3번 건조기 끝났어요", body: "", tag: "laundry-dryer-8", url: "/" });
+  });
+
+  it("names a machine without a known area by its number alone", () => {
+    expect(finishedPayload({ kind: "washer", id: 3 }).title).toBe("3번 세탁기 끝났어요");
   });
 
   it("survives a gone subscription and an unreachable push service", async () => {
@@ -269,6 +268,6 @@ describe("poller", () => {
     healthySamsung(readyWasher);
     await pollOnce();
     await vi.waitFor(() => expect(sent).toHaveLength(2));
-    expect(sent[1]?.payload).toMatchObject({ title: "세탁기 1 세탁 완료" });
+    expect(sent[1]?.payload).toMatchObject({ title: "다산관 1번 세탁기 끝났어요", body: "" });
   });
 });

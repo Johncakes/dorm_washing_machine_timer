@@ -120,6 +120,7 @@ export function claimFinished(
   db: DatabaseSync,
   readings: readonly Pick<LiveMachineState, "kind" | "id" | "status">[],
   at: string,
+  placeOf: PlaceOf = () => undefined,
 ): PushJob[] {
   const select = db.prepare("SELECT endpoint, kind, number, p256dh, auth FROM push_subscriptions WHERE kind = ? AND number = ?");
   const remove = db.prepare("DELETE FROM push_subscriptions WHERE kind = ? AND number = ?");
@@ -136,7 +137,7 @@ export function claimFinished(
       if (reading.status !== "ready") continue;
 
       for (const row of z.array(SubscriptionRowSchema).parse(select.all(reading.kind, reading.id)))
-        jobs.push(jobFor(row, finishedPayload(reading)));
+        jobs.push(jobFor(row, finishedPayload(reading, placeOf(reading))));
 
       remove.run(reading.kind, reading.id);
     }
@@ -183,13 +184,24 @@ export interface PushPayload {
 
 const machineTag = (machine: PushMachine) => `laundry-${machine.kind}-${machine.id}`;
 
-export function finishedPayload(machine: PushMachine): PushPayload {
-  const name = `${KIND_LABELS[machine.kind]} ${machine.id}`;
-  const what = machine.kind === "washer" ? "세탁" : "건조";
+/** Where a machine stands, as the dashboard shows it: its area and its name in that row. */
+export interface MachinePlace {
+  area: string;
+  name: string;
+}
+
+/** Looks up a machine's place in the current machine list; undefined when it isn't on it. */
+export type PlaceOf = (machine: PushMachine) => MachinePlace | undefined;
+
+/** "다산관 3번 세탁기 끝났어요", or "3번 세탁기 끝났어요" when the machine's area isn't known. */
+export function finishedPayload(machine: PushMachine, place?: MachinePlace): PushPayload {
+  const name = place?.name ?? String(machine.id);
+  const number = /^\d+$/.test(name) ? `${name}번` : name;
+  const where = place ? `${place.area}관 ${number}` : number;
 
   return {
-    title: `${name} ${what} 완료`,
-    body: `${name}번이 끝났어요. 세탁물을 꺼내 주세요.`,
+    title: `${where} ${KIND_LABELS[machine.kind]} 끝났어요`,
+    body: "",
     tag: machineTag(machine),
     url: "/",
   };
