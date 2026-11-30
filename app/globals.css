@@ -1182,12 +1182,6 @@ dialog#settings {
   color: var(--ink);
 }
 
-.setting-note {
-  margin: 16px 0 0;
-  font-size: 12px;
-  color: var(--muted);
-}
-
 /* ---- Machine detail pop-up (dashboard) -------------------------------- */
 
 dialog#machine-detail {

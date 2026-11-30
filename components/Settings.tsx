@@ -69,7 +69,6 @@ export function SettingsButton() {
           <Choice label="화면" value={theme} options={THEME_OPTIONS} onChange={setTheme} />
           <Choice label="시간 표시" value={cycle} options={CLOCK_OPTIONS} onChange={setHourCycle} />
         </div>
-        <p className="setting-note">이 브라우저에만 저장돼요.</p>
       </Modal>
     </>
   );
