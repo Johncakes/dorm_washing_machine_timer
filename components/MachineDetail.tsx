@@ -249,7 +249,7 @@ interface AlertToggleProps {
 
 /**
  * The 알림 pill at the top right of 남은 시간: a push notification when this machine
- * finishes (and when its time goes up). Outline bell and "알림" while off, filled
+ * finishes (and when its time goes up). Crossed-out bell and "알림" while off, filled
  * bell and "알림 켜짐" while on. In iPhone Safari it opens the install guide instead.
  */
 function AlertToggle({ machine, kind, alerts, install }: AlertToggleProps) {

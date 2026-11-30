@@ -40,7 +40,7 @@ describe("alertOffer", () => {
 });
 
 describe("cardBell", () => {
-  it("offers an outline bell on running machines and fills it while alerts are on", () => {
+  it("offers a crossed-out bell on running machines and fills it while alerts are on", () => {
     expect(cardBell("supported", false, "running")).toBe("off");
     expect(cardBell("needs-install", false, "running")).toBe("off");
     expect(cardBell("supported", true, "paused")).toBe("on");
