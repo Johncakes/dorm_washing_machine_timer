@@ -63,6 +63,7 @@ npm run gen-vapid >> .env.local   # VAPID 키 한 쌍 생성 (최초 1회)
 1. `.env.local`에 `LAUNDRY_ALLOWED_HOSTS=laundry.example.com`처럼 사이트 주소를 넣습니다. 없으면 API가 403으로 거절합니다.
 2. 프록시가 `X-Forwarded-Proto: https`를 붙여 `http://localhost:3000`으로 넘기게 합니다. 예: Caddy는 `laundry.example.com { reverse_proxy localhost:3000 }` 한 줄이면 됩니다.
 3. `npm run build && npm start`로 실행합니다. `/sw.js`(서비스 워커)는 캐시되지 않도록 설정되어 있습니다.
+4. 링크를 공유할 때 미리보기 이미지(`app/opengraph-image.png`)는 절대 주소가 필요합니다. `LAUNDRY_PUBLIC_URL=https://laundry.example.com`으로 정하거나, 비우면 `https://` + `LAUNDRY_ALLOWED_HOSTS`의 첫 주소를 씁니다. 빌드할 때 읽으므로 바꾼 뒤 다시 빌드하세요.
 
 ### 휴대폰별 안내
 
