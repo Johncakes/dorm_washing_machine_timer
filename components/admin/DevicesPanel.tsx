@@ -121,7 +121,7 @@ export function DevicesPanel({ reload, onSaved, onSignedOut }: DevicesPanelProps
   return (
     <section className="panel" aria-labelledby="devices-title">
       <div className="panel-head">
-        <h2 id="devices-title">기기</h2>
+        <h2 id="devices-title">기기 관리</h2>
       </div>
 
       {smartThings.length === 0 && <p className="panel-note">SmartThings 토큰을 연결하면 기기를 연결할 수 있어요.</p>}
