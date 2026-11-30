@@ -6,10 +6,11 @@ import { useLiveBoard } from "@/hooks/useLiveBoard";
 import { usePushAlerts } from "@/hooks/usePushAlerts";
 import { useNow } from "@/hooks/useNow";
 import { KIND_LABELS, tokenWarning } from "@/lib/laundry/format";
-import { machineKey } from "@/lib/laundry/push";
+import { cardBell, machineKey } from "@/lib/laundry/push";
 import { AREAS, MACHINES_PER_KIND, ROW_KINDS, rowSlots, slotMachine, widestRow } from "@/lib/laundry/machines";
 import { Brand } from "./Brand";
 import { MachineCard } from "./MachineCard";
+import { InstallGuide } from "./InstallGuide";
 import { MachineDetail } from "./MachineDetail";
 import { useHourCycle } from "@/hooks/useHourCycle";
 import { SettingsButton } from "./Settings";
@@ -25,6 +26,13 @@ export function LaundryDashboard() {
 
   const warning = board.loading ? null : tokenWarning(board.tokenExpiresBy, now);
   const [selected, setSelected] = useState<{ kind: MachineKind; id: number } | null>(null);
+  const [guideOpen, setGuideOpen] = useState(false);
+
+  const toggleAlert = (kind: MachineKind, id: number) => {
+    if (alerts.support === "needs-install") setGuideOpen(true);
+    else void alerts.toggle({ kind, id });
+  };
+
   // The open pop-up follows the live reading, so its minutes keep counting down.
   const selectedSlot = selected ? board.layout.find((slot) => slot.kind === selected.kind && slot.id === selected.id) : undefined;
   const detail = selectedSlot ? slotMachine(selectedSlot, board.machines) : null;
@@ -58,6 +66,12 @@ export function LaundryDashboard() {
         </p>
       )}
 
+      {alerts.error && !selected && (
+        <p className="notice" role="alert">
+          {alerts.error}
+        </p>
+      )}
+
       <div className="areas">
         {AREAS.map((area) => (
           <section key={area.name} className="area" aria-labelledby={`area-${area.name}`}>
@@ -71,21 +85,33 @@ export function LaundryDashboard() {
               <div key={kind} className="row">
                 <span className="row-label">{KIND_LABELS[kind]}</span>
                 <ol className="cards">
-                  {rowSlots(board.layout, area.name, kind).map((slot) => (
-                    <MachineCard
-                      key={slot.id}
-                      machine={slotMachine(slot, board.machines)}
-                      kind={kind}
-                      alert={!slot.maintenance && alerts.waiting.has(machineKey({ kind, id: slot.id }))}
-                      onOpen={() => setSelected({ kind, id: slot.id })}
-                    />
-                  ))}
+                  {rowSlots(board.layout, area.name, kind).map((slot) => {
+                    const machine = slotMachine(slot, board.machines);
+
+                    return (
+                      <MachineCard
+                        key={slot.id}
+                        machine={machine}
+                        kind={kind}
+                        alert={
+                          slot.maintenance
+                            ? null
+                            : cardBell(alerts.support, alerts.waiting.has(machineKey({ kind, id: slot.id })), machine.status)
+                        }
+                        alertBusy={alerts.busy}
+                        onAlert={() => toggleAlert(kind, slot.id)}
+                        onOpen={() => setSelected({ kind, id: slot.id })}
+                      />
+                    );
+                  })}
                 </ol>
               </div>
             ))}
           </section>
         ))}
       </div>
+
+      <InstallGuide open={guideOpen} onClose={() => setGuideOpen(false)} />
 
       <MachineDetail
         machine={detail}

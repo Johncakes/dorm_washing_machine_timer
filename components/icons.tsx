@@ -53,12 +53,15 @@ export function BackIcon() {
   );
 }
 
-/** Bell: a notification is set for when the machine finishes. */
-export function BellIcon() {
+const BELL_PATH = "M6 16.5V11a6 6 0 1 1 12 0v5.5l1.5 1.5h-15L6 16.5ZM10 20.5a2.2 2.2 0 0 0 4 0";
+
+/** Bell outline: alerts for a machine can be turned on. Filled: they are on. */
+export function BellIcon({ filled = false }: { filled?: boolean }) {
   return (
     <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
       <path
-        d="M6 16.5V11a6 6 0 1 1 12 0v5.5l1.5 1.5h-15L6 16.5ZM10 20.5a2.2 2.2 0 0 0 4 0"
+        d={BELL_PATH}
+        fill={filled ? "currentColor" : "none"}
         stroke="currentColor"
         strokeWidth="1.9"
         strokeLinecap="round"

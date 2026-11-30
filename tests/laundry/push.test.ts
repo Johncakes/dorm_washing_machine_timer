@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pushHint, pushSupportOf, toKeyBytes } from "@/lib/laundry/push";
+import { cardBell, pushHint, pushSupportOf, toKeyBytes } from "@/lib/laundry/push";
 
 const IPHONE =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1";
@@ -34,5 +34,21 @@ describe("pushHint", () => {
     expect(pushHint("supported", false, "running")).toBe("시간이 늘어나거나 작동이 끝나면 알림을 받을 수 있어요.");
     expect(pushHint("supported", false, "ready")).toBeNull();
     expect(pushHint("server-off", false, "running")).toBeNull();
+  });
+});
+
+describe("cardBell", () => {
+  it("offers an outline bell on running machines and fills it while alerts are on", () => {
+    expect(cardBell("supported", false, "running")).toBe("off");
+    expect(cardBell("needs-install", false, "running")).toBe("off");
+    expect(cardBell("supported", true, "paused")).toBe("on");
+    expect(cardBell("supported", false, "paused")).toBeNull();
+    expect(cardBell("supported", false, "ready")).toBeNull();
+  });
+
+  it("shows no bell where alerts can't work", () => {
+    expect(cardBell("unsupported", false, "running")).toBeNull();
+    expect(cardBell("server-off", true, "running")).toBeNull();
+    expect(cardBell("checking", false, "running")).toBeNull();
   });
 });

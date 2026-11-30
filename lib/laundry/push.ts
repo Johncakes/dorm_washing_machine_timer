@@ -62,3 +62,16 @@ export function pushHint(support: PushSupport, waiting: boolean, status: Machine
 
   return "시간이 늘어나거나 작동이 끝나면 알림을 받을 수 있어요.";
 }
+
+/**
+ * The bell on a machine card: "on" (filled) while this browser gets the machine's
+ * alerts, "off" (outline) on a running machine it could get them for, otherwise
+ * none. iPhone Safari gets the outline too; tapping it opens the install guide.
+ */
+export function cardBell(support: PushSupport, waiting: boolean, status: MachineStatus): "on" | "off" | null {
+  if (support !== "supported" && support !== "needs-install") return null;
+
+  if (waiting) return "on";
+
+  return status === "running" ? "off" : null;
+}

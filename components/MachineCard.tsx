@@ -5,6 +5,7 @@ import {
   isSoon,
   isTimed,
   machineLabel,
+  machineTitle,
   statusTone,
   statusWord,
 } from "@/lib/laundry/format";
@@ -14,17 +15,25 @@ import { BellIcon, UnlinkIcon, WrenchIcon } from "./icons";
 interface MachineCardProps {
   machine: Machine;
   kind: MachineKind;
-  /** This browser gets a notification when the machine finishes. */
-  alert?: boolean;
+  /**
+   * The bell beside the status bubble: "off" (outline) on a running machine this
+   * browser could get alerts for, "on" (filled) while it gets them, null for none.
+   */
+  alert?: "on" | "off" | null;
+  /** The bell was tapped: turn alerts on or off (or explain how, on iPhone Safari). */
+  onAlert?: () => void;
+  /** An alert request is in flight. */
+  alertBusy?: boolean;
   /** Opens the machine's detail pop-up. */
   onOpen: () => void;
 }
 
 /**
  * One card: a slim header bar (a neutral tone just off the card's) with the machine
- * number on the left, followed by a bell while this browser waits for a "finished"
- * notification, and a status bubble on the right (green free, blue in use, red
- * needs checking), on top of a full square body: the minutes left in blue while it
+ * number on the left and a status bubble on the right (green free, blue in use, red
+ * needs checking). Left of the bubble, running machines get a bell that turns this
+ * browser's alerts on and off (filled while they are on). Under the bar sits a full
+ * square body: the minutes left in blue while it
  * runs, and a short status word at the bottom left ("사용 가능", "2:35 PM 완료",
  * "연결 안 됨"; smaller with AM/PM times so they fit), and "+8분 추가" in the
  * top-right corner while the cycle gained time. Only running machines put
@@ -33,7 +42,7 @@ interface MachineCardProps {
  * wrench in the middle and "점검 중". Clicking any card opens its details,
  * unconnected ones included, so earlier uses stay viewable.
  */
-export function MachineCard({ machine, kind, alert = false, onOpen }: MachineCardProps) {
+export function MachineCard({ machine, kind, alert = null, onAlert, alertBusy = false, onOpen }: MachineCardProps) {
   if (machine.maintenance) return <MaintenanceCard machine={machine} kind={kind} onOpen={onOpen} />;
 
   const label = machineLabel(machine, kind);
@@ -44,16 +53,29 @@ export function MachineCard({ machine, kind, alert = false, onOpen }: MachineCar
 
   return (
     <li className="card" data-status={machine.status} data-soon={isSoon(machine) || undefined} title={label}>
+      {/* Above the card's own button, so tapping the bell doesn't open the details. */}
       <span className="card-head">
         <span className="card-id">
           <span className="card-number">{machine.name ?? machine.id}</span>
-          {alert && (
-            <span className="card-alert" aria-hidden="true">
-              <BellIcon />
-            </span>
-          )}
         </span>
-        {tone && <span className="card-bubble" data-tone={tone} />}
+        {(alert || tone) && (
+          <span className="card-status">
+            {alert && onAlert && (
+              <button
+                type="button"
+                className="card-alert"
+                data-on={alert === "on" || undefined}
+                aria-label={`${machineTitle(machine, kind)} ${alert === "on" ? "알림 끄기" : "끝나면 알림 받기"}`}
+                aria-pressed={alert === "on"}
+                disabled={alertBusy}
+                onClick={onAlert}
+              >
+                <BellIcon filled={alert === "on"} />
+              </button>
+            )}
+            {tone && <span className="card-bubble" data-tone={tone} aria-hidden="true" />}
+          </span>
+        )}
       </span>
 
       {/* The original square card; the header bar sits above it. */}
@@ -92,7 +114,7 @@ export function MachineCard({ machine, kind, alert = false, onOpen }: MachineCar
       <button
         type="button"
         className="card-hit"
-        aria-label={`${label}${alert ? ". 끝나면 알림" : ""}. 자세히 보기`}
+        aria-label={`${label}${alert === "on" ? ". 알림 켜짐" : ""}. 자세히 보기`}
         aria-haspopup="dialog"
         onClick={onOpen}
       />
