@@ -11,8 +11,8 @@ import { AREAS, MACHINES_PER_KIND, ROW_KINDS, rowSlots, slotMachine, widestRow }
 import { Brand } from "./Brand";
 import { MachineCard } from "./MachineCard";
 import { MachineDetail } from "./MachineDetail";
-import { ClockToggle, useHourCycle } from "./ClockToggle";
-import { ThemeToggle } from "./ThemeToggle";
+import { useHourCycle } from "@/hooks/useHourCycle";
+import { SettingsButton } from "./Settings";
 import type { MachineKind } from "@/lib/laundry/types";
 
 /** One screen: each area answers "what's free?" first, then shows every machine. */
@@ -39,8 +39,6 @@ export function LaundryDashboard() {
       <header className="bar">
         <Brand />
         <div className="bar-actions">
-          <ClockToggle />
-          <ThemeToggle />
           <Link
             className="status"
             href="/admin"
@@ -50,6 +48,7 @@ export function LaundryDashboard() {
             <span className="status-dot" aria-hidden="true" />
             {board.live ? "Live" : "Offline"}
           </Link>
+          <SettingsButton />
         </div>
       </header>
 

@@ -219,26 +219,18 @@ svg {
   gap: 8px;
 }
 
-/* 12/24-hour switch: a small pill that names the format in use. */
-.clock-toggle {
-  height: 32px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 999px;
-  background: var(--surface);
-  color: var(--sub);
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  white-space: nowrap;
+/* The whole title is a link to the dashboard, without looking like one. */
+.brand-link {
+  display: flex;
+  align-items: center;
+  gap: inherit;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
 }
 
-.clock-toggle:hover {
-  color: var(--ink);
-}
-
-/* Light / dark switch: a round button beside the Live pill. */
-.theme-toggle {
+/* Settings cogwheel: a round button at the end of the header. */
+.settings-button {
   display: grid;
   place-items: center;
   width: 32px;
@@ -250,12 +242,12 @@ svg {
   color: var(--sub);
 }
 
-.theme-toggle svg {
-  width: 17px;
-  height: 17px;
+.settings-button svg {
+  width: 18px;
+  height: 18px;
 }
 
-.theme-toggle:hover {
+.settings-button:hover {
   color: var(--ink);
 }
 
@@ -358,20 +350,14 @@ svg {
     gap: 6px;
   }
 
-  .clock-toggle {
-    height: 28px;
-    padding: 0 8px;
-    font-size: 11px;
-  }
-
-  .theme-toggle {
+  .settings-button {
     width: 28px;
     height: 28px;
   }
 
-  .theme-toggle svg {
-    width: 15px;
-    height: 15px;
+  .settings-button svg {
+    width: 16px;
+    height: 16px;
   }
 
   .status {
@@ -820,6 +806,28 @@ svg {
   color: var(--muted);
 }
 
+/* Back to the dashboard, on the left above the first panel. */
+.back-link {
+  align-self: flex-start;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin: 0 0 -4px -4px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--sub);
+  text-decoration: none;
+}
+
+.back-link svg {
+  width: 18px;
+  height: 18px;
+}
+
+.back-link:hover {
+  color: var(--ink);
+}
+
 .panel {
   padding: 20px;
   border-radius: 20px;
@@ -1124,6 +1132,60 @@ dialog::backdrop {
 .icon-button svg {
   width: 20px;
   height: 20px;
+}
+
+/* ---- Settings pop-up --------------------------------------------------- */
+
+dialog#settings {
+  width: min(360px, calc(100vw - 32px));
+}
+
+.settings {
+  display: grid;
+  gap: 14px;
+  margin-top: 16px;
+}
+
+.setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.setting-label {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--sub);
+}
+
+/* Two or three buttons in one pill; the pressed one is filled. */
+.segmented {
+  display: flex;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--bg);
+}
+
+.segmented button {
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.segmented button[aria-pressed="true"] {
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.setting-note {
+  margin: 16px 0 0;
+  font-size: 12px;
+  color: var(--muted);
 }
 
 /* ---- Machine detail pop-up (dashboard) -------------------------------- */
