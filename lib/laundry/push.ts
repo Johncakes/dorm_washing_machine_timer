@@ -3,7 +3,8 @@ import type { MachineStatus, PushMachine } from "./types";
 
 /**
  * - "checking": not known yet (before the page has loaded in the browser).
- * - "needs-install": an iPhone or iPad in Safari; push only works once the site is added to the home screen.
+ * - "needs-install": an iPhone or iPad in Safari; push only works once the site is added to the home screen,
+ *   so the 알림 button opens a picture guide for that instead.
  * - "unsupported": this browser has no Web Push.
  * - "server-off": the server has no VAPID keys configured.
  */
@@ -51,9 +52,6 @@ export function toKeyBytes(base64Url: string): Uint8Array<ArrayBuffer> {
 
 /** The detail pop-up's line under the 알림 button, or null when there is nothing to say. */
 export function pushHint(support: PushSupport, waiting: boolean, status: MachineStatus): string | null {
-  if (support === "needs-install")
-    return "iPhone에서는 공유 버튼 → '홈 화면에 추가'로 설치한 뒤, 홈 화면 아이콘으로 열어야 알림을 받을 수 있어요.";
-
   if (support === "unsupported") return "이 브라우저는 알림을 지원하지 않아요.";
 
   if (support === "server-off") return null;

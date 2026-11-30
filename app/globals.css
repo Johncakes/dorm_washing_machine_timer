@@ -1299,6 +1299,135 @@ dialog#machine-detail {
   margin-top: 10px;
 }
 
+/* iPhone install guide: three pictures, each with one line. */
+dialog#install-guide {
+  width: min(400px, calc(100vw - 32px));
+  max-height: 88dvh;
+}
+
+.guide-steps {
+  display: grid;
+  gap: 14px;
+  margin: 12px 0 16px;
+  padding: 0;
+  list-style: none;
+}
+
+.guide-steps li {
+  padding: 10px;
+  border-radius: 14px;
+  background: var(--bg);
+}
+
+.guide-steps p {
+  margin-top: 8px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--sub);
+}
+
+.guide-steps b {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin-right: 4px;
+  border-radius: 50%;
+  background: var(--blue-fill);
+  color: #ffffff;
+  font-size: 12px;
+}
+
+.guide-steps strong {
+  color: var(--ink);
+}
+
+.guide-art {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 170px;
+}
+
+.guide-art .g-phone {
+  fill: var(--ink);
+}
+
+.guide-art .g-screen {
+  fill: var(--surface);
+}
+
+.guide-art .g-home {
+  fill: #9fb6e0;
+}
+
+.guide-art .g-line,
+.guide-art .g-url,
+.guide-art .g-glyph {
+  fill: var(--line);
+}
+
+.guide-art .g-bar {
+  fill: var(--bg);
+}
+
+.guide-art .g-sheet {
+  fill: var(--bg);
+}
+
+.guide-art .g-app {
+  fill: rgb(255 255 255 / 55%);
+}
+
+.guide-art .g-icon {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.guide-art .g-text {
+  fill: var(--sub);
+  font-size: 11px;
+}
+
+.guide-art .g-label {
+  fill: #ffffff;
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.guide-art .g-hot path {
+  fill: none;
+  stroke: var(--blue);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.guide-art .g-hot circle {
+  fill: none;
+  stroke: var(--red);
+  stroke-width: 2.5;
+}
+
+.guide-art .g-hot rect {
+  fill: var(--blue-soft);
+  stroke: var(--blue);
+  stroke-width: 1.5;
+}
+
+.guide-art .g-hot-text {
+  fill: var(--blue);
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.guide-done {
+  width: 100%;
+}
+
 .detail-section .detail-note {
   margin-top: 0;
 }

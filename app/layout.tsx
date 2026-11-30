@@ -5,6 +5,8 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "경기푸른미래관 세탁 모니터링",
   description: "세탁기·건조기 상태와 남은 시간",
+  // The name and full-screen launch when added to an iPhone home screen (needed for push there).
+  appleWebApp: { capable: true, title: "세탁 모니터링", statusBarStyle: "default" },
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

@@ -27,7 +27,8 @@ describe("toKeyBytes", () => {
 
 describe("pushHint", () => {
   it("explains what the button does, or why there is none", () => {
-    expect(pushHint("needs-install", false, "running")).toContain("홈 화면에 추가");
+    // iPhone Safari gets the same button and line; the button opens the install guide.
+    expect(pushHint("needs-install", false, "running")).toBe("시간이 늘어나거나 작동이 끝나면 알림을 받을 수 있어요.");
     expect(pushHint("unsupported", false, "running")).toBe("이 브라우저는 알림을 지원하지 않아요.");
     expect(pushHint("supported", true, "running")).toBe("시간이 늘어나거나 끝나면 이 기기로 알려 드려요.");
     expect(pushHint("supported", false, "running")).toBe("시간이 늘어나거나 작동이 끝나면 알림을 받을 수 있어요.");

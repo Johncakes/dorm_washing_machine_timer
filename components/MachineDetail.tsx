@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { InstallGuide } from "./InstallGuide";
 import type { PushAlerts } from "@/hooks/usePushAlerts";
 import { laundryApi } from "@/lib/laundry/api-client";
 import { machineKey, pushHint } from "@/lib/laundry/push";
@@ -228,16 +229,20 @@ interface AlertSectionProps {
 }
 
 /**
- * "끝나면 알림": one push notification when this machine finishes. Offered while
- * it runs or is paused; a request already made can be cancelled at any time.
+ * "끝나면 알림": a push notification when this machine finishes (and when its time
+ * goes up). Offered while it runs or is paused; a request already made can be
+ * cancelled at any time. In iPhone Safari the button opens the install guide instead.
  */
 function AlertSection({ machine, kind, alerts }: AlertSectionProps) {
   const waiting = alerts.waiting.has(machineKey({ kind, id: machine.id }));
   const going = machine.status === "running" || machine.status === "paused";
   const hint = pushHint(alerts.support, waiting, machine.status);
   const canToggle = alerts.support === "supported" && (going || waiting);
+  // iPhone Safari: the same button, but it explains how to add the site to the home screen first.
+  const needsInstall = alerts.support === "needs-install" && going;
+  const [guideOpen, setGuideOpen] = useState(false);
 
-  if (!hint && !canToggle) return null;
+  if (!hint && !canToggle && !needsInstall) return null;
 
   return (
     <section className="detail-section detail-alert" aria-labelledby="detail-alert">
@@ -255,12 +260,19 @@ function AlertSection({ machine, kind, alerts }: AlertSectionProps) {
           {waiting ? "알림 취소" : "이 기기 끝나면 알림"}
         </button>
       )}
+      {needsInstall && (
+        <button type="button" className="alert-button" aria-haspopup="dialog" onClick={() => setGuideOpen(true)}>
+          <BellIcon />
+          이 기기 끝나면 알림
+        </button>
+      )}
       {hint && <p className="detail-note">{hint}</p>}
       {alerts.error && (
         <p className="detail-note detail-warning" role="alert">
           {alerts.error}
         </p>
       )}
+      {needsInstall && <InstallGuide open={guideOpen} onClose={() => setGuideOpen(false)} />}
     </section>
   );
 }
