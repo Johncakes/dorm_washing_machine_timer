@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cardBell, pushHint, pushSupportOf, toKeyBytes } from "@/lib/laundry/push";
+import { alertOffer, cardBell, pushSupportOf, toKeyBytes } from "@/lib/laundry/push";
 
 const IPHONE =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1";
@@ -25,15 +25,17 @@ describe("toKeyBytes", () => {
   });
 });
 
-describe("pushHint", () => {
-  it("explains what the button does, or why there is none", () => {
-    // iPhone Safari gets the same button and line; the button opens the install guide.
-    expect(pushHint("needs-install", false, "running")).toBe("시간이 늘어나거나 작동이 끝나면 알림을 받을 수 있어요.");
-    expect(pushHint("unsupported", false, "running")).toBe("이 브라우저는 알림을 지원하지 않아요.");
-    expect(pushHint("supported", true, "running")).toBe("시간이 늘어나거나 끝나면 이 기기로 알려 드려요.");
-    expect(pushHint("supported", false, "running")).toBe("시간이 늘어나거나 작동이 끝나면 알림을 받을 수 있어요.");
-    expect(pushHint("supported", false, "ready")).toBeNull();
-    expect(pushHint("server-off", false, "running")).toBeNull();
+describe("alertOffer", () => {
+  it("offers the toggle beside the remaining time, or says why there is none", () => {
+    expect(alertOffer("supported", "running")).toBe("toggle");
+    expect(alertOffer("supported", "paused")).toBe("toggle");
+    // iPhone Safari gets the same toggle; it opens the install guide.
+    expect(alertOffer("needs-install", "running")).toBe("install");
+    expect(alertOffer("unsupported", "running")).toBe("unsupported");
+    expect(alertOffer("unsupported", "paused")).toBeNull();
+    expect(alertOffer("server-off", "running")).toBeNull();
+    expect(alertOffer("checking", "running")).toBeNull();
+    expect(alertOffer("supported", "ready")).toBeNull();
   });
 });
 

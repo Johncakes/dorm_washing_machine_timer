@@ -50,17 +50,19 @@ export function toKeyBytes(base64Url: string): Uint8Array<ArrayBuffer> {
   return bytes;
 }
 
-/** The detail pop-up's line under the 알림 button, or null when there is nothing to say. */
-export function pushHint(support: PushSupport, waiting: boolean, status: MachineStatus): string | null {
-  if (support === "unsupported") return "이 브라우저는 알림을 지원하지 않아요.";
-
-  if (support === "server-off") return null;
-
-  if (waiting) return "시간이 늘어나거나 끝나면 이 기기로 알려 드려요.";
-
+/**
+ * What the pop-up's 남은 시간 row offers for a machine that is running or paused:
+ * the 알림 toggle, the same toggle opening the install guide (iPhone Safari), a
+ * line saying this browser can't do alerts (running machines only), or nothing.
+ */
+export function alertOffer(support: PushSupport, status: MachineStatus): "toggle" | "install" | "unsupported" | null {
   if (status !== "running" && status !== "paused") return null;
 
-  return "시간이 늘어나거나 작동이 끝나면 알림을 받을 수 있어요.";
+  if (support === "supported") return "toggle";
+
+  if (support === "needs-install") return "install";
+
+  return support === "unsupported" && status === "running" ? "unsupported" : null;
 }
 
 /**

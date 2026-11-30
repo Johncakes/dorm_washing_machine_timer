@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { InstallGuide } from "./InstallGuide";
 import type { PushAlerts } from "@/hooks/usePushAlerts";
 import { laundryApi } from "@/lib/laundry/api-client";
-import { machineKey, pushHint } from "@/lib/laundry/push";
+import { alertOffer, machineKey } from "@/lib/laundry/push";
 import {
   KIND_LABELS,
   MAINTENANCE_LABEL,
@@ -91,9 +91,7 @@ export function MachineDetail({ machine, kind, alerts, onClose }: MachineDetailP
 
           <DoorSection machine={machine} kind={kind} />
 
-          <NowSection machine={machine} current={uses.current} />
-
-          {alerts && <AlertSection machine={machine} kind={kind} alerts={alerts} />}
+          <NowSection machine={machine} kind={kind} current={uses.current} alerts={alerts} />
 
           {history.state === "loading" && <p className="detail-note">기록을 불러오는 중…</p>}
           {history.state === "error" && <p className="detail-note">기록을 불러오지 못했어요.</p>}
@@ -173,18 +171,30 @@ function DoorSection({ machine, kind }: DoorSectionProps) {
 
 interface NowSectionProps {
   machine: Machine;
+  kind: MachineKind;
   current: Cycle | null;
+  /** This browser's alerts; null where they can't be set (machines under maintenance). */
+  alerts: PushAlerts | null;
 }
 
-/** Minutes left, expected end, start, current step, and the current use's timeline. */
-function NowSection({ machine, current }: NowSectionProps) {
+/**
+ * Minutes left (with the 알림 toggle at the section's top right), expected end, start, current step,
+ * and the current use's timeline.
+ */
+function NowSection({ machine, kind, current, alerts }: NowSectionProps) {
   if (machine.status !== "running" && machine.status !== "paused") return null;
 
   const finish = finishTime(machine);
+  const offer = alerts ? alertOffer(alerts.support, machine.status) : null;
 
   return (
     <section className="detail-section" aria-labelledby="detail-now">
-      <h3 id="detail-now">남은 시간</h3>
+      <div className="detail-now-head">
+        <h3 id="detail-now">남은 시간</h3>
+        {alerts && (offer === "toggle" || offer === "install") && (
+          <AlertToggle machine={machine} kind={kind} alerts={alerts} install={offer === "install"} />
+        )}
+      </div>
 
       <div className="detail-remaining">
         {isTimed(machine) ? (
@@ -195,6 +205,13 @@ function NowSection({ machine, current }: NowSectionProps) {
           <strong className="detail-paused">{STATUS_LABELS[machine.status]}</strong>
         )}
       </div>
+
+      {offer === "unsupported" && <p className="detail-now-note">이 브라우저는 알림을 지원하지 않아요.</p>}
+      {alerts?.error && (
+        <p className="detail-now-note detail-warning" role="alert">
+          {alerts.error}
+        </p>
+      )}
 
       <dl className="facts">
         <div>
@@ -222,58 +239,43 @@ function NowSection({ machine, current }: NowSectionProps) {
   );
 }
 
-interface AlertSectionProps {
+interface AlertToggleProps {
   machine: Machine;
   kind: MachineKind;
   alerts: PushAlerts;
+  /** iPhone Safari: the toggle explains how to add the site to the home screen first. */
+  install: boolean;
 }
 
 /**
- * "끝나면 알림": a push notification when this machine finishes (and when its time
- * goes up). Offered while it runs or is paused; a request already made can be
- * cancelled at any time. In iPhone Safari the button opens the install guide instead.
+ * The 알림 pill at the top right of 남은 시간: a push notification when this machine
+ * finishes (and when its time goes up). Outline bell and "알림" while off, filled
+ * bell and "알림 켜짐" while on. In iPhone Safari it opens the install guide instead.
  */
-function AlertSection({ machine, kind, alerts }: AlertSectionProps) {
-  const waiting = alerts.waiting.has(machineKey({ kind, id: machine.id }));
-  const going = machine.status === "running" || machine.status === "paused";
-  const hint = pushHint(alerts.support, waiting, machine.status);
-  const canToggle = alerts.support === "supported" && (going || waiting);
-  // iPhone Safari: the same button, but it explains how to add the site to the home screen first.
-  const needsInstall = alerts.support === "needs-install" && going;
+function AlertToggle({ machine, kind, alerts, install }: AlertToggleProps) {
   const [guideOpen, setGuideOpen] = useState(false);
-
-  if (!hint && !canToggle && !needsInstall) return null;
+  const waiting = !install && alerts.waiting.has(machineKey({ kind, id: machine.id }));
+  const name = `${KIND_LABELS[kind]} ${machine.name ?? machine.id}`;
 
   return (
-    <section className="detail-section detail-alert" aria-labelledby="detail-alert">
-      <h3 id="detail-alert">알림</h3>
-      {canToggle && (
-        <button
-          type="button"
-          className="alert-button"
-          data-on={waiting || undefined}
-          aria-pressed={waiting}
-          disabled={alerts.busy}
-          onClick={() => void alerts.toggle({ kind, id: machine.id })}
-        >
-          <BellIcon />
-          {waiting ? "알림 취소" : "이 기기 끝나면 알림"}
-        </button>
-      )}
-      {needsInstall && (
-        <button type="button" className="alert-button" aria-haspopup="dialog" onClick={() => setGuideOpen(true)}>
-          <BellIcon />
-          이 기기 끝나면 알림
-        </button>
-      )}
-      {hint && <p className="detail-note">{hint}</p>}
-      {alerts.error && (
-        <p className="detail-note detail-warning" role="alert">
-          {alerts.error}
-        </p>
-      )}
-      {needsInstall && <InstallGuide open={guideOpen} onClose={() => setGuideOpen(false)} />}
-    </section>
+    <>
+      <button
+        type="button"
+        className="alert-toggle"
+        data-on={waiting || undefined}
+        aria-pressed={install ? undefined : waiting}
+        aria-haspopup={install ? "dialog" : undefined}
+        aria-label={`${name} ${waiting ? "알림 끄기" : "끝나면 알림 받기"}`}
+        disabled={!install && alerts.busy}
+        onClick={() => (install ? setGuideOpen(true) : void alerts.toggle({ kind, id: machine.id }))}
+      >
+        <span className="alert-toggle-pill">
+          <BellIcon filled={waiting} />
+          {waiting ? "알림 켜짐" : "알림"}
+        </span>
+      </button>
+      {install && <InstallGuide open={guideOpen} onClose={() => setGuideOpen(false)} />}
+    </>
   );
 }
 
