@@ -229,7 +229,7 @@ function DeviceRow({ slot, smartThings, draft, onChange, onRemove }: DeviceRowPr
 
           return (
             <option key={machine.deviceId} value={machine.deviceId} disabled={elsewhere !== null}>
-              {machine.label ?? "이름 없음"}
+              {machine.label ?? `이름 없는 기기 (${machine.deviceId.slice(0, 4)})`}
               {elsewhere ? ` (${elsewhere}에 연결됨)` : ""}
             </option>
           );

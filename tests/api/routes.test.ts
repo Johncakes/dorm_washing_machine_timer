@@ -248,6 +248,23 @@ describe("admin devices", () => {
     expect(board.layout).toContainEqual({ id: 1, area: "다산", kind: "washer", name: "A", maintenance: true });
   });
 
+  it("fetches SmartThings names once for a token stored without them", async () => {
+    const cookie = await adminCookie();
+    const fetch = healthySamsung();
+
+    await adoptToken(TOKEN, SESSION_MACHINES, []);
+
+    const first = await (await devices(apiRequest("admin/devices", { cookie }))).json();
+
+    expect(first.smartThings).toEqual([{ kind: "washer", deviceId: DEVICE_ID, label: "device" }]);
+
+    const listCalls = () => fetch.mock.calls.filter(([url]) => String(url) === "https://api.smartthings.com/v1/devices").length;
+    const calls = listCalls();
+
+    await devices(apiRequest("admin/devices", { cookie }));
+    expect(listCalls()).toBe(calls);
+  });
+
   it("rejects names that don't fit", async () => {
     const cookie = await adminCookie();
     const slots = [{ id: null, area: "다산", kind: "washer", name: "much too long", maintenance: false, deviceId: null }];

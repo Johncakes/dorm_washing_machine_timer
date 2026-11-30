@@ -3,7 +3,7 @@ import type { AdminDevicesResponse, MachineKind } from "@/lib/laundry/types";
 import { isAdmin } from "@/lib/server/admin";
 import { guard } from "@/lib/server/guard";
 import { applyLayoutEdit } from "@/lib/server/layout";
-import { adminLayout, replaceLayout, smartThingsMachines, usageLog } from "@/lib/server/poller";
+import { adminLayout, fetchMissingNames, replaceLayout, smartThingsMachines, usageLog } from "@/lib/server/poller";
 import { knownMachines } from "@/lib/server/recorder";
 import { apiError, json, readJsonBody } from "@/lib/server/responses";
 
@@ -16,6 +16,8 @@ export async function GET(request: Request) {
   if (ctx instanceof Response) return ctx;
 
   if (!(await isAdmin(request, ctx))) return apiError("NOT_ADMIN", "관리자 로그인이 필요해요.", 401);
+
+  await fetchMissingNames();
 
   return devicesResponse();
 }

@@ -20,7 +20,7 @@ import { readUsageLog } from "./cycles";
 import { type Extension, applyExtensions, machineKey, timeIncreases } from "./extensions";
 import { type PushSender, type TimeIncrease, claimFinished, deliver, increaseJobs, vapidConfig, webPushSender } from "./push";
 import { type OutageReason, currentOutage, endOutage, knownMachines, recordReadings, startOutage } from "./recorder";
-import { UpstreamError, readMachines } from "./smartthings";
+import { UpstreamError, listMachines, readMachines } from "./smartthings";
 
 /**
  * Reads every machine on a fixed schedule, whether or not anyone has the dashboard
@@ -47,6 +47,8 @@ interface PollerState {
   tokenSetAt: string | null;
   /** The washers and dryers the token found when it was connected. */
   smartThings: SmartThingsMachine[];
+  /** The token whose machine names were last fetched again, so it happens once per token. */
+  namesFetchedFor: string | null;
   /** The admin-edited machine list. */
   layout: AdminSlot[];
   timer: ReturnType<typeof setInterval> | null;
@@ -69,6 +71,7 @@ const state: PollerState = (globalThis.__laundryPoller ??= {
   token: null,
   tokenSetAt: null,
   smartThings: [],
+  namesFetchedFor: null,
   layout: unlinkedLayout(),
   timer: null,
   latest: null,
@@ -387,6 +390,33 @@ export const publicLayout = (): LayoutSlot[] => state.layout.map(publicSlot);
 /** The machine list with each slot's SmartThings device, for the admin page. */
 export const adminLayout = (): AdminSlot[] => [...state.layout];
 
+/**
+ * Lists the token's machines again when some have no SmartThings name, which
+ * happens for a token connected before names were kept. Once per token, so a
+ * machine that really has no name doesn't cost a request on every admin visit.
+ */
+export async function fetchMissingNames() {
+  const token = state.token;
+
+  if (!token || state.namesFetchedFor === token) return;
+
+  if (state.smartThings.length > 0 && state.smartThings.every((machine) => machine.label !== null)) return;
+
+  state.namesFetchedFor = token;
+
+  try {
+    const found = await listMachines(token);
+
+    if (found.length === 0 || state.token !== token) return;
+
+    state.smartThings = found;
+
+    if (state.db) await saveToken(state.db);
+  } catch (error) {
+    console.error("[laundry] could not fetch the SmartThings machine names:", error);
+  }
+}
+
 /** The washers and dryers the current token found. */
 export const smartThingsMachines = (): SmartThingsMachine[] => (state.token ? [...state.smartThings] : []);
 
@@ -477,6 +507,7 @@ export function resetPoller() {
     token: null,
     tokenSetAt: null,
     smartThings: [],
+    namesFetchedFor: null,
     layout: unlinkedLayout(),
     timer: null,
     latest: null,
