@@ -194,7 +194,15 @@ interface DeviceRowProps {
 
 /** One machine: its number, the SmartThings machine it reads, maintenance, and remove. */
 function DeviceRow({ slot, smartThings, draft, onLink, onMaintenance, onRemove }: DeviceRowProps) {
-  const options = smartThings.filter((machine) => machine.kind === slot.kind);
+  // Alphabetical, with numbers in order ("Washer 2" before "Washer 10"); machines without a name last.
+  const options = smartThings
+    .filter((machine) => machine.kind === slot.kind)
+    .toSorted((a, b) =>
+      a.label === null || b.label === null
+        ? Number(a.label === null) - Number(b.label === null)
+        : a.label.localeCompare(b.label, "ko", { numeric: true, sensitivity: "base" }),
+    );
+
   const listed = slot.deviceId === null || options.some((machine) => machine.deviceId === slot.deviceId);
   const linkId = `device-link-${slot.key}`;
 
