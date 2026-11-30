@@ -108,15 +108,9 @@ export function statusWord(m: Machine, kind?: MachineKind): string | null {
 /** Shown instead of the status while an admin has a machine under maintenance. */
 export const MAINTENANCE_LABEL = "점검 중";
 
-/** "세탁기 3번" (or "세탁기 A" for a named machine). */
-export function machineTitle(m: Machine, kind: MachineKind): string {
-  const name = m.name ?? String(m.id);
-
-  return `${KIND_LABELS[kind]} ${name}${/^\d+$/.test(name) ? "번" : ""}`;
-}
-
 export function machineLabel(m: Machine, kind: MachineKind): string {
-  const title = machineTitle(m, kind);
+  const name = m.name ?? String(m.id);
+  const title = `${KIND_LABELS[kind]} ${name}${/^\d+$/.test(name) ? "번" : ""}`;
 
   if (m.maintenance) return `${title}, ${MAINTENANCE_LABEL}`;
 

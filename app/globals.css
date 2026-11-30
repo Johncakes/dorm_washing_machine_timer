@@ -549,50 +549,28 @@ svg {
   gap: max(4px, 4cqi);
 }
 
-/* Bell beside the bubble on running cards: outline = tap to get alerts, filled = alerts on.
-   The header bar sits above the card's own button, but only the bell takes taps. */
-.card-head {
-  z-index: 1;
-  pointer-events: none;
-}
-
+/* The bell and bubble on the right of the header bar. */
 .card-status {
   display: flex;
   align-items: center;
   gap: max(4px, 4cqi);
 }
 
+/* Indicator only (alerts are set in the pop-up): outline = alerts available, filled = on. */
 .card-alert {
-  display: grid;
-  place-items: center;
-  /* A bigger tap area than the drawn bell, without moving its neighbours. */
-  width: max(26px, 24cqi);
-  height: max(26px, 24cqi);
-  margin: calc(-1 * max(8px, 7cqi)) calc(-1 * max(5px, 4cqi));
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
+  display: flex;
+  width: max(11px, 11cqi);
+  height: max(11px, 11cqi);
   color: var(--muted);
-  pointer-events: auto;
 }
 
 .card-alert svg {
-  width: max(13px, 13cqi);
-  height: max(13px, 13cqi);
+  width: 100%;
+  height: 100%;
 }
 
 .card-alert[data-on] {
   color: var(--blue);
-}
-
-.card-alert:hover:not(:disabled) {
-  color: var(--blue);
-}
-
-.card-alert:disabled {
-  opacity: 0.5;
-  cursor: wait;
 }
 
 /* Green free, blue in use (running or paused), red needs checking. */

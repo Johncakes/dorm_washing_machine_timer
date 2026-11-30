@@ -66,7 +66,8 @@ export function pushHint(support: PushSupport, waiting: boolean, status: Machine
 /**
  * The bell on a machine card: "on" (filled) while this browser gets the machine's
  * alerts, "off" (outline) on a running machine it could get them for, otherwise
- * none. iPhone Safari gets the outline too; tapping it opens the install guide.
+ * none. iPhone Safari gets the outline too (its pop-up shows the install guide).
+ * An indicator only; alerts are turned on and off in the pop-up.
  */
 export function cardBell(support: PushSupport, waiting: boolean, status: MachineStatus): "on" | "off" | null {
   if (support !== "supported" && support !== "needs-install") return null;
