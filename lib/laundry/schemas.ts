@@ -3,6 +3,7 @@
  * parses every response with them, so both sides agree on one definition.
  */
 import { z } from "zod";
+import { AREA_NAMES, MAX_NAME_LENGTH, MAX_SLOT_ID } from "./machines";
 
 export const MACHINE_KINDS = ["washer", "dryer"] as const;
 export const MachineKindSchema = z.enum(MACHINE_KINDS);
@@ -34,6 +35,7 @@ export const API_ERROR_CODES = [
   "PUSH_UNAVAILABLE",
   "PUSH_BAD_SUBSCRIPTION",
   "PUSH_NOT_RUNNING",
+  "BAD_DEVICES",
   // Client-side only
   "NETWORK",
   "BAD_RESPONSE",
@@ -77,10 +79,32 @@ export const LiveMachineStateSchema = z.object({
   live: z.literal(true),
 });
 
+export const AreaNameSchema = z.enum(AREA_NAMES);
+
+export const SlotIdSchema = z.number().int().min(1).max(MAX_SLOT_ID);
+
+export const SlotNameSchema = z.string().trim().min(1).max(MAX_NAME_LENGTH);
+
+/**
+ * One machine on the dashboard, as an admin set it up. `id` is unique per kind
+ * across every area and never changes, so history and notifications follow it
+ * through renames; `name` is what the card shows.
+ */
+export const LayoutSlotSchema = z.object({
+  id: SlotIdSchema,
+  area: AreaNameSchema,
+  kind: MachineKindSchema,
+  name: SlotNameSchema,
+  /** Under maintenance: shown greyed out with a wrench, and can't be waited on. */
+  maintenance: z.boolean(),
+});
+
 /** `GET /api/laundry/live`: the server poller's latest reading, for anyone. */
 export const LiveResponseSchema = z.object({
   /** True while the poller has a reading from the last two poll intervals. */
   live: z.boolean(),
+  /** Every machine on the dashboard, in order, whether or not it is connected. */
+  layout: z.array(LayoutSlotSchema),
   /** Every polled machine, or empty when not live. */
   machines: z.array(LiveMachineStateSchema),
   /** Latest time the server's token can still work (it may expire sooner), or null without a token. */
@@ -164,13 +188,31 @@ export const MachineHistoryResponseSchema = z.object({
   cycles: z.array(CycleSchema),
 });
 
-/** `GET /api/admin/log`. Newest first. */
-export const AdminLogResponseSchema = z.object({
-  poller: PollerStatusSchema,
-  cycles: z.array(CycleSchema),
-  outages: z.array(OutageSchema),
-  /** The log covers cycles that started at or after this time, plus any still running. */
-  since: z.string(),
+// --- Admin device list ---------------------------------------------------------
+
+/** A slot with the SmartThings machine it reads, if any. Admin only. */
+export const AdminSlotSchema = LayoutSlotSchema.extend({
+  deviceId: z.string().max(64).nullable(),
+});
+
+/** A washer or dryer the current SmartThings token can read. */
+export const SmartThingsMachineSchema = z.object({
+  kind: MachineKindSchema,
+  deviceId: z.string(),
+  /** The name it has in the SmartThings app. */
+  label: z.string().nullable(),
+});
+
+/** `GET` and `PUT /api/admin/devices`. */
+export const AdminDevicesResponseSchema = z.object({
+  slots: z.array(AdminSlotSchema),
+  /** Machines the current token found when it was connected; empty without a token. */
+  smartThings: z.array(SmartThingsMachineSchema),
+});
+
+/** `PUT /api/admin/devices`: the whole list, in order. A slot without an id is new. */
+export const AdminDevicesRequestSchema = z.object({
+  slots: z.array(AdminSlotSchema.extend({ id: SlotIdSchema.nullable() })).max(200),
 });
 
 // --- Push notifications -------------------------------------------------------

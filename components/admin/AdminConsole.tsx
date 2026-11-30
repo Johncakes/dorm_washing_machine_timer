@@ -3,21 +3,20 @@
 import { useEffect, useState } from "react";
 import { usePageVisible } from "@/hooks/usePageVisible";
 import { adminApi } from "@/lib/laundry/api-client";
-import type { AdminLogResponse } from "@/lib/laundry/types";
+import type { PollerStatus } from "@/lib/laundry/types";
+import { DevicesPanel } from "./DevicesPanel";
 import { TokenPanel } from "./TokenPanel";
-import { AllLogs } from "./AllLogs";
-import { DeviceLogs } from "./DeviceLogs";
 
-/** How often the console refreshes the log while visible. */
+/** How often the console refreshes the poller status while visible. */
 const REFRESH_MS = 30_000;
 
 interface AdminConsoleProps {
   onSignedOut: () => void;
 }
 
-/** The signed-in admin view: the poller's token, then the usage log. */
+/** The signed-in admin view: the poller's token, then the machine list. */
 export function AdminConsole({ onSignedOut }: AdminConsoleProps) {
-  const [log, setLog] = useState<AdminLogResponse | null>(null);
+  const [poller, setPoller] = useState<PollerStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   /** Bumped to reload right away, e.g. after a new token. */
   const [reload, setReload] = useState(0);
@@ -29,11 +28,11 @@ export function AdminConsole({ onSignedOut }: AdminConsoleProps) {
     let cancelled = false;
 
     const load = () =>
-      adminApi.log().then((result) => {
+      adminApi.status().then((result) => {
         if (cancelled) return;
 
         if (result.ok) {
-          setLog(result.data);
+          setPoller(result.data);
           setError(null);
         } else if (result.error.code === "NOT_ADMIN") {
           onSignedOut();
@@ -63,9 +62,8 @@ export function AdminConsole({ onSignedOut }: AdminConsoleProps) {
           {error}
         </p>
       )}
-      {log && <TokenPanel poller={log.poller} onConnected={() => setReload((n) => n + 1)} />}
-      {log && <DeviceLogs cycles={log.cycles} />}
-      {log && <AllLogs cycles={log.cycles} since={log.since} />}
+      {poller && <TokenPanel poller={poller} onConnected={() => setReload((n) => n + 1)} />}
+      <DevicesPanel reload={reload} onSaved={() => setReload((n) => n + 1)} onSignedOut={onSignedOut} />
       <button type="button" className="text-button sign-out" onClick={signOut}>
         로그아웃
       </button>

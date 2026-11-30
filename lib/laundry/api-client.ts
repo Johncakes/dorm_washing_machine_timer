@@ -4,7 +4,7 @@
  */
 import type { z } from "zod";
 import {
-  AdminLogResponseSchema,
+  AdminDevicesResponseSchema,
   AdminSessionResponseSchema,
   ApiErrorSchema,
   LiveResponseSchema,
@@ -13,8 +13,7 @@ import {
   PushConfigResponseSchema,
   PushStateResponseSchema,
 } from "./schemas";
-import type { AreaName } from "./machines";
-import type { ApiError, LoginRequest, MachineKind, PushRequest, TokenRequest } from "./types";
+import type { AdminDevicesRequest, ApiError, LoginRequest, MachineKind, PushRequest, TokenRequest } from "./types";
 
 const TIMEOUT_MS = 18_000;
 
@@ -66,8 +65,8 @@ const postJson = (payload: LoginRequest | TokenRequest | PushRequest | Record<st
 
 export const laundryApi = {
   live: () => request("laundry/live", LiveResponseSchema),
-  history: (area: AreaName, kind: MachineKind, id: number) =>
-    request(`laundry/history?${new URLSearchParams({ area, kind, id: String(id) })}`, MachineHistoryResponseSchema),
+  history: (kind: MachineKind, id: number) =>
+    request(`laundry/history?${new URLSearchParams({ kind, id: String(id) })}`, MachineHistoryResponseSchema),
 };
 
 export const pushApi = {
@@ -80,5 +79,12 @@ export const adminApi = {
   login: (user: string, password: string) => request("admin/login", AdminSessionResponseSchema, postJson({ user, password })),
   logout: () => request("admin/logout", AdminSessionResponseSchema, postJson({})),
   connectToken: (token: string) => request("admin/token", PollerStatusSchema, postJson({ token })),
-  log: () => request("admin/log", AdminLogResponseSchema),
+  status: () => request("admin/status", PollerStatusSchema),
+  devices: () => request("admin/devices", AdminDevicesResponseSchema),
+  saveDevices: (body: AdminDevicesRequest) =>
+    request("admin/devices", AdminDevicesResponseSchema, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }),
 };

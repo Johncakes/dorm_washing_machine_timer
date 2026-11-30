@@ -16,6 +16,8 @@ import { z } from "zod";
  * - `meta` holds small server values: the encrypted token and the last good poll time.
  * - `push_subscriptions` lists browsers waiting for one notification when a machine
  *   finishes. A row is removed once its notification goes out.
+ * - `slots` is the admin-edited machine list: each dashboard machine with its area,
+ *   name, order, maintenance flag and the SmartThings device it reads.
  */
 const MIGRATIONS = [
   `
@@ -75,6 +77,18 @@ const MIGRATIONS = [
   ) WITHOUT ROWID;
 
   CREATE INDEX push_subscriptions_by_machine ON push_subscriptions (kind, number);
+  `,
+  `
+  CREATE TABLE slots (
+    kind        TEXT NOT NULL CHECK (kind IN ('washer', 'dryer')),
+    id          INTEGER NOT NULL,
+    area        TEXT NOT NULL,
+    position    INTEGER NOT NULL,
+    name        TEXT NOT NULL,
+    device_id   TEXT,
+    maintenance INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (kind, id)
+  ) WITHOUT ROWID;
   `,
 ];
 

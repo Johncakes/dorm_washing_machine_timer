@@ -1,7 +1,7 @@
 import { POLL_INTERVAL_MS, type LiveResponse } from "@/lib/laundry/types";
 import { guard } from "@/lib/server/guard";
 import { json } from "@/lib/server/responses";
-import { currentReading, tokenExpiresBy } from "@/lib/server/poller";
+import { currentReading, publicLayout, tokenExpiresBy } from "@/lib/server/poller";
 
 /** The server poller's latest reading. Needs no sign-in and never contacts Samsung. */
 export function GET(request: Request) {
@@ -13,6 +13,7 @@ export function GET(request: Request) {
 
   return json<LiveResponse>({
     live: machines !== null,
+    layout: publicLayout(),
     machines: machines ?? [],
     tokenExpiresBy: tokenExpiresBy(),
     pollIntervalMs: POLL_INTERVAL_MS,

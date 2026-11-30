@@ -1,15 +1,25 @@
 import "server-only";
 import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
-import { POLL_INTERVAL_MS, type LiveMachineState, type PollerStatus } from "@/lib/laundry/types";
+import { SmartThingsMachineSchema } from "@/lib/laundry/schemas";
+import {
+  POLL_INTERVAL_MS,
+  type AdminSlot,
+  type LayoutSlot,
+  type LiveMachineState,
+  type MachineKind,
+  type PollerStatus,
+  type SmartThingsMachine,
+} from "@/lib/laundry/types";
 import { isValidSessionKey, openText, sealText } from "./crypto";
 import { databasePath, openDatabase, readMeta, writeMeta } from "./db";
-import { DeviceEntrySchema, type DeviceEntry } from "./devices";
+import type { DeviceEntry } from "./devices";
+import { autoLink, polledDevices, publicSlot, readLayout, seedLayout, unlinkedLayout, writeLayout } from "./layout";
 import { serverKey } from "./guard";
 import { readUsageLog } from "./cycles";
 import { type Extension, applyExtensions, machineKey, timeIncreases } from "./extensions";
 import { type PushSender, type TimeIncrease, claimFinished, deliver, increaseJobs, vapidConfig, webPushSender } from "./push";
-import { type KnownMachine, type OutageReason, currentOutage, endOutage, knownMachines, recordReadings, startOutage } from "./recorder";
+import { type OutageReason, currentOutage, endOutage, knownMachines, recordReadings, startOutage } from "./recorder";
 import { UpstreamError, readMachines } from "./smartthings";
 
 /**
@@ -35,7 +45,10 @@ interface PollerState {
   token: string | null;
   /** When the current token was connected. It expires 24 hours after Samsung issued it, at the latest. */
   tokenSetAt: string | null;
-  devices: DeviceEntry[];
+  /** The washers and dryers the token found when it was connected. */
+  smartThings: SmartThingsMachine[];
+  /** The admin-edited machine list. */
+  layout: AdminSlot[];
   timer: ReturnType<typeof setInterval> | null;
   latest: { states: LiveMachineState[]; at: number } | null;
   pausedUntil: number;
@@ -55,7 +68,8 @@ const state: PollerState = (globalThis.__laundryPoller ??= {
   db: null,
   token: null,
   tokenSetAt: null,
-  devices: [],
+  smartThings: [],
+  layout: unlinkedLayout(),
   timer: null,
   latest: null,
   pausedUntil: 0,
@@ -77,7 +91,7 @@ async function saveToken(db: DatabaseSync) {
 
   writeMeta(db, "token", sealed);
   writeMeta(db, "token_set_at", sealed ? state.tokenSetAt : null);
-  writeMeta(db, "devices", sealed ? JSON.stringify(state.devices) : null);
+  writeMeta(db, "smartthings", sealed ? JSON.stringify(state.smartThings) : null);
 }
 
 async function loadToken(db: DatabaseSync) {
@@ -88,14 +102,46 @@ async function loadToken(db: DatabaseSync) {
   if (!key || !sealed || !setAt || Date.parse(setAt) + TOKEN_LIFETIME_MS < Date.now()) return;
 
   const token = await openText(sealed, key, TOKEN_PURPOSE);
-  const devices = z.array(DeviceEntrySchema).safeParse(JSON.parse(readMeta(db, "devices") ?? "[]"));
 
-  if (!token || !devices.success || devices.data.length === 0) return;
+  if (!token) return;
+
+  // Older versions stored numbered devices under "devices", without names.
+  const stored = readMeta(db, "smartthings") ?? readMeta(db, "devices") ?? "[]";
+  const machines = z.array(StoredMachineSchema).safeParse(JSON.parse(stored));
 
   state.token = token;
   state.tokenSetAt = setAt;
-  state.devices = devices.data;
+  state.smartThings = machines.success ? machines.data : [];
 }
+
+const StoredMachineSchema = SmartThingsMachineSchema.extend({
+  label: z
+    .string()
+    .nullish()
+    .transform((label) => label ?? null),
+});
+
+/** The saved machine list, or a first one built from the machines the log already knows. */
+function loadLayout(db: DatabaseSync) {
+  const saved = readLayout(db);
+
+  if (saved) {
+    state.layout = saved;
+
+    return;
+  }
+
+  state.layout = seedLayout(knownMachines(db));
+  writeLayout(db, state.layout);
+}
+
+/** Device IDs the token can read, or null when that isn't known (say, a token stored without its list). */
+function readableDevices(): Set<string> | null {
+  return state.smartThings.length > 0 ? new Set(state.smartThings.map((machine) => machine.deviceId)) : null;
+}
+
+/** The machines each poll reads. */
+const polled = (): DeviceEntry[] => polledDevices(state.layout, readableDevices());
 
 function forgetToken(reason: OutageReason) {
   state.token = null;
@@ -145,7 +191,20 @@ export async function pollOnce(now = Date.now()) {
   state.busy = true;
 
   try {
-    const readings = await readMachines(state.token, state.devices);
+    const devices = polled();
+
+    // Nothing linked yet: a good poll with no machines in it.
+    if (devices.length === 0) {
+      state.latest = { states: [], at: now };
+      logSafely((db) => {
+        endOutage(db, at);
+        writeMeta(db, "last_poll_ok", at);
+      });
+
+      return;
+    }
+
+    const readings = await readMachines(state.token, devices);
     const observedAt = readings[0]?.state.checkedAt ?? at;
     const before = new Map(state.extensions);
 
@@ -200,15 +259,47 @@ function notifySubscribers(states: readonly LiveMachineState[], increases: reado
   });
 }
 
+/** A machine a token found: its automatic number from `numberMachines`, if it got one, and its SmartThings name. */
+type FoundMachine = Pick<DeviceEntry, "kind" | "deviceId"> & { id?: number; label?: string | null };
+
+const numbered = (found: readonly FoundMachine[]): DeviceEntry[] =>
+  found.flatMap(({ kind, deviceId, id }) => (id === undefined ? [] : [{ kind, deviceId, id }]));
+
+/** Device IDs the usage log has read before. */
+function knownDevices(): Set<string> {
+  try {
+    return new Set(state.db ? knownMachines(state.db).map((machine) => machine.deviceId) : []);
+  } catch (error) {
+    console.error("[laundry] could not read the known machines:", error);
+
+    return new Set();
+  }
+}
+
+/** The machines a token that found `found` would poll, with new machines linked. */
+export function devicesFor(found: readonly FoundMachine[]): DeviceEntry[] {
+  return polledDevices(autoLink(state.layout, numbered(found), knownDevices()), new Set(found.map((device) => device.deviceId)));
+}
+
 /**
- * Hands the poller a token that just connected, with the machines it found and
- * their first reading. Replaces any earlier token.
+ * Hands the poller a token that just connected, with the machines it found
+ * (numbered, with their SmartThings names where known) and the first reading of
+ * `devicesFor(found)`. Replaces any earlier token. Machines new to this server
+ * are linked to the empty slots with their numbers.
  */
-export async function adoptToken(token: string, devices: readonly DeviceEntry[], states: LiveMachineState[]) {
+export async function adoptToken(token: string, found: readonly FoundMachine[], states: LiveMachineState[]) {
   state.token = token;
   state.tokenSetAt = new Date().toISOString();
-  state.devices = [...devices];
+  state.smartThings = found.map((device) => ({ kind: device.kind, deviceId: device.deviceId, label: device.label ?? null }));
   state.pausedUntil = 0;
+
+  const linked = autoLink(state.layout, numbered(found), knownDevices());
+
+  if (linked.some((slot, i) => slot.deviceId !== state.layout[i]?.deviceId)) {
+    state.layout = linked;
+    logSafely((db) => writeLayout(db, linked));
+  }
+
   state.latest = { states: applyExtensions(state.extensions, states), at: Date.now() };
 
   if (state.db) await saveToken(state.db).catch((error) => console.error("[laundry] could not store the token:", error));
@@ -223,14 +314,14 @@ export function currentReading(now = Date.now()): LiveMachineState[] | null {
 
   if (!state.timer || !state.token || !latest || now - latest.at > SNAPSHOT_MAX_AGE_MS) return null;
 
-  return [...latest.states, ...disconnectedMachines(latest.states, now)];
+  return [...latest.states, ...disconnectedMachines(now)];
 }
 
-/** A machine the log knows but the current token doesn't list, shown as disconnected. */
-function disconnectedState(machine: KnownMachine, checkedAt: string): LiveMachineState {
+/** A linked machine the current token doesn't list, shown as disconnected. */
+function disconnectedState(slot: { kind: MachineKind; id: number }, lastSeen: string | null, checkedAt: string): LiveMachineState {
   return {
-    kind: machine.kind,
-    id: machine.number,
+    kind: slot.kind,
+    id: slot.id,
     status: "disconnected",
     remaining: null,
     extendedMinutes: 0,
@@ -241,7 +332,7 @@ function disconnectedState(machine: KnownMachine, checkedAt: string): LiveMachin
     online: false,
     healthKnown: false,
     checkedAt,
-    updatedAt: machine.lastSeen,
+    updatedAt: lastSeen,
     completionTime: null,
     door: null,
     unopenedSinceStop: null,
@@ -249,38 +340,28 @@ function disconnectedState(machine: KnownMachine, checkedAt: string): LiveMachin
   };
 }
 
-/**
- * Machines the log has read before that the current token no longer lists,
- * except where another machine now has the same number.
- */
-function disconnectedMachines(states: readonly LiveMachineState[], now: number): LiveMachineState[] {
-  const db = state.db;
+/** Slots linked to a device the current token no longer lists (say, someone registered it to their own account). */
+function disconnectedMachines(now: number): LiveMachineState[] {
+  const readable = readableDevices();
 
-  if (!db) return [];
+  if (!readable) return [];
+
+  const checkedAt = new Date(now).toISOString();
+  let lastSeen = new Map<string, string>();
 
   try {
-    const polled = new Set(state.devices.map((device) => device.deviceId));
-    const shown = new Set(states.map(machineKey));
-    const checkedAt = new Date(now).toISOString();
-
-    const result: LiveMachineState[] = [];
-
-    for (const machine of knownMachines(db)) {
-      const key = machineKey({ kind: machine.kind, id: machine.number });
-
-      // One card per number: a polled machine, or the first disconnected one.
-      if (polled.has(machine.deviceId) || shown.has(key)) continue;
-
-      shown.add(key);
-      result.push(disconnectedState(machine, checkedAt));
-    }
-
-    return result;
+    if (state.db) lastSeen = new Map(knownMachines(state.db).map((machine) => [machine.deviceId, machine.lastSeen]));
   } catch (error) {
     console.error("[laundry] could not read the known machines:", error);
-
-    return [];
   }
+
+  const result: LiveMachineState[] = [];
+
+  for (const slot of state.layout)
+    if (slot.deviceId !== null && !readable.has(slot.deviceId))
+      result.push(disconnectedState(slot, lastSeen.get(slot.deviceId) ?? null, checkedAt));
+
+  return result;
 }
 
 /** When the token stops working at the latest: 24 hours after Samsung issued it, which was no later than when it was connected. */
@@ -296,8 +377,48 @@ export function pollerStatus(now = Date.now()): PollerStatus {
     logging: state.db !== null,
     tokenSetAt: state.tokenSetAt,
     tokenExpiresBy: tokenExpiresBy(),
-    machineCount: state.devices.length,
+    machineCount: state.token ? polled().length : 0,
   };
+}
+
+/** The machine list as anyone sees it. */
+export const publicLayout = (): LayoutSlot[] => state.layout.map(publicSlot);
+
+/** The machine list with each slot's SmartThings device, for the admin page. */
+export const adminLayout = (): AdminSlot[] => [...state.layout];
+
+/** The washers and dryers the current token found. */
+export const smartThingsMachines = (): SmartThingsMachine[] => (state.token ? [...state.smartThings] : []);
+
+/** True when an admin marked this machine as under maintenance. */
+export const underMaintenance = (machine: { kind: MachineKind; id: number }) =>
+  state.layout.some((slot) => slot.kind === machine.kind && slot.id === machine.id && slot.maintenance);
+
+/**
+ * Saves an edited machine list and polls right away. Readings from the last poll
+ * stay only for slots that still read the same device, so nothing shows another
+ * machine's state in the meantime.
+ */
+export function replaceLayout(slots: readonly AdminSlot[]) {
+  const before = new Map(polled().map((device) => [machineKey(device), device.deviceId]));
+
+  if (state.db) writeLayout(state.db, slots);
+
+  state.layout = [...slots];
+
+  const after = new Map(polled().map((device) => [machineKey(device), device.deviceId]));
+
+  if (state.latest) {
+    const states = state.latest.states.filter((reading) => {
+      const key = machineKey(reading);
+
+      return before.has(key) && before.get(key) === after.get(key);
+    });
+
+    state.latest = { ...state.latest, states };
+  }
+
+  void pollOnce();
 }
 
 /** The usage log database, if it is open. */
@@ -308,6 +429,7 @@ export async function startPoller(path = databasePath()) {
   if (!state.db) {
     try {
       state.db = openDatabase(path);
+      loadLayout(state.db);
     } catch (error) {
       console.error(`[laundry] could not open the usage log at ${path}; polling continues without logging:`, error);
     }
@@ -354,7 +476,8 @@ export function resetPoller() {
     db: null,
     token: null,
     tokenSetAt: null,
-    devices: [],
+    smartThings: [],
+    layout: unlinkedLayout(),
     timer: null,
     latest: null,
     pausedUntil: 0,
@@ -372,4 +495,5 @@ export function usePushSender(send: PushSender) {
 /** Test helper. Uses `db` for logging without starting the timer. */
 export function usePollerDatabase(db: DatabaseSync) {
   state.db = db;
+  loadLayout(db);
 }

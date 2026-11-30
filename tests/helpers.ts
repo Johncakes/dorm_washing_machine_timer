@@ -84,7 +84,7 @@ export function apiRequest(
     origin = ORIGIN,
     base = ORIGIN,
   }: {
-    method?: "GET" | "POST";
+    method?: "GET" | "POST" | "PUT";
     body?: unknown;
     cookie?: string;
     origin?: string;
@@ -95,7 +95,7 @@ export function apiRequest(
 
   if (cookie) headers.set("cookie", cookie);
 
-  if (method === "POST") {
+  if (method !== "GET") {
     headers.set("origin", origin);
     headers.set("content-type", "application/json");
   }

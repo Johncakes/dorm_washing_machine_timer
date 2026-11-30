@@ -105,8 +105,16 @@ export function statusWord(m: Machine, kind?: MachineKind): string | null {
 }
 
 /** Full description for screen readers and the hover tooltip. */
+/** Shown instead of the status while an admin has a machine under maintenance. */
+export const MAINTENANCE_LABEL = "점검 중";
+
 export function machineLabel(m: Machine, kind: MachineKind): string {
-  const parts = [`${KIND_LABELS[kind]} ${m.id}번`, STATUS_LABELS[m.status]];
+  const name = m.name ?? String(m.id);
+  const title = `${KIND_LABELS[kind]} ${name}${/^\d+$/.test(name) ? "번" : ""}`;
+
+  if (m.maintenance) return `${title}, ${MAINTENANCE_LABEL}`;
+
+  const parts = [title, STATUS_LABELS[m.status]];
 
   if (isTimed(m)) parts.push(`${m.remaining}분 남음`);
 

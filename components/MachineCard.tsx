@@ -1,6 +1,15 @@
-import { elapsedFraction, extensionLabel, isSoon, isTimed, machineLabel, statusTone, statusWord } from "@/lib/laundry/format";
+import {
+  MAINTENANCE_LABEL,
+  elapsedFraction,
+  extensionLabel,
+  isSoon,
+  isTimed,
+  machineLabel,
+  statusTone,
+  statusWord,
+} from "@/lib/laundry/format";
 import type { Machine, MachineKind } from "@/lib/laundry/types";
-import { BellIcon, UnlinkIcon } from "./icons";
+import { BellIcon, UnlinkIcon, WrenchIcon } from "./icons";
 
 interface MachineCardProps {
   machine: Machine;
@@ -20,10 +29,13 @@ interface MachineCardProps {
  * "연결 안 됨"; smaller with AM/PM times so they fit), and "+8분 추가" in the
  * top-right corner while the cycle gained time. Only running machines put
  * anything in the middle, so an empty middle reads as free. Only a machine
- * finishing soon is filled. Clicking any card opens its
- * details, unconnected ones included, so earlier uses stay viewable.
+ * finishing soon is filled. A machine under maintenance is greyed out with only a
+ * wrench in the middle and "점검 중". Clicking any card opens its details,
+ * unconnected ones included, so earlier uses stay viewable.
  */
 export function MachineCard({ machine, kind, alert = false, onOpen }: MachineCardProps) {
+  if (machine.maintenance) return <MaintenanceCard machine={machine} kind={kind} onOpen={onOpen} />;
+
   const label = machineLabel(machine, kind);
   const elapsed = elapsedFraction(machine);
   const word = statusWord(machine, kind);
@@ -34,7 +46,7 @@ export function MachineCard({ machine, kind, alert = false, onOpen }: MachineCar
     <li className="card" data-status={machine.status} data-soon={isSoon(machine) || undefined} title={label}>
       <span className="card-head">
         <span className="card-id">
-          <span className="card-number">{machine.id}</span>
+          <span className="card-number">{machine.name ?? machine.id}</span>
           {alert && (
             <span className="card-alert" aria-hidden="true">
               <BellIcon />
@@ -84,6 +96,30 @@ export function MachineCard({ machine, kind, alert = false, onOpen }: MachineCar
         aria-haspopup="dialog"
         onClick={onOpen}
       />
+    </li>
+  );
+}
+
+/** A machine under maintenance: grey, a wrench in the middle, and "점검 중". */
+function MaintenanceCard({ machine, kind, onOpen }: Omit<MachineCardProps, "alert">) {
+  const label = machineLabel(machine, kind);
+
+  return (
+    <li className="card" data-maintenance title={label}>
+      <span className="card-head">
+        <span className="card-id">
+          <span className="card-number">{machine.name ?? machine.id}</span>
+        </span>
+      </span>
+
+      <span className="card-body">
+        <span className="card-unlink card-wrench">
+          <WrenchIcon />
+        </span>
+        <span className="card-word">{MAINTENANCE_LABEL}</span>
+      </span>
+
+      <button type="button" className="card-hit" aria-label={`${label}. 자세히 보기`} aria-haspopup="dialog" onClick={onOpen} />
     </li>
   );
 }

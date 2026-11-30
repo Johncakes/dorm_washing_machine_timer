@@ -144,13 +144,15 @@ svg {
  * Default: areas stacked, row labels on the left.
  * Portrait (phones): areas stacked, row labels above each row.
  * Very wide (over 2:1): areas side by side.
+ * --cols is the number of cards in the longest row (at least 5), set by the page.
  */
 .board {
+  --cols: 5;
   --gap: clamp(6px, 1vmin, 10px);
   --label: 44px;
   --s: min(
     200px,
-    (100vw - 40px - var(--label) - 12px - 4 * var(--gap)) / 5,
+    (100vw - 40px - var(--label) - 12px - (var(--cols) - 1) * var(--gap)) / var(--cols),
     (100dvh - 236px - 2 * var(--gap)) / 4 - 16px,
     (100dvh - 236px - 2 * var(--gap)) / 4.64
   );
@@ -165,7 +167,7 @@ svg {
 
 @media (orientation: portrait) {
   .board {
-    --s: min(150px, (100vw - 32px - 4 * var(--gap)) / 5, (100dvh - 330px) / 4 - 16px, (100dvh - 330px) / 4.64);
+    --s: min(150px, (100vw - 32px - (var(--cols) - 1) * var(--gap)) / var(--cols), (100dvh - 330px) / 4 - 16px, (100dvh - 330px) / 4.64);
     --head: max(16px, var(--s) * 0.16);
 
     padding: 14px 16px;
@@ -176,7 +178,7 @@ svg {
   .board {
     --s: min(
       220px,
-      (100vw - 40px - 64px - 2 * (var(--label) + 12px) - 8 * var(--gap)) / 10,
+      (100vw - 40px - 64px - 2 * (var(--label) + 12px) - (2 * var(--cols) - 2) * var(--gap)) / (2 * var(--cols)),
       (100dvh - 170px - var(--gap)) / 2 - 16px,
       (100dvh - 170px - var(--gap)) / 2.32
     );
@@ -498,7 +500,7 @@ svg {
 
 .cards {
   display: grid;
-  grid-template-columns: repeat(5, var(--s));
+  grid-template-columns: repeat(var(--cols), var(--s));
   gap: var(--gap);
 }
 
@@ -725,6 +727,30 @@ svg {
   height: max(16px, 22cqi);
 }
 
+/* Under maintenance: the whole card greyed out, a wrench centred above "점검 중". */
+.card[data-maintenance] {
+  background: var(--head-bg);
+  color: var(--muted);
+}
+
+.card[data-maintenance] .card-head {
+  background: var(--line);
+}
+
+.card[data-maintenance] .card-number,
+.card[data-maintenance] .card-word {
+  color: var(--muted);
+}
+
+.card-wrench {
+  color: var(--muted);
+}
+
+.card-wrench svg {
+  width: max(18px, 26cqi);
+  height: max(18px, 26cqi);
+}
+
 /* ---- Forms ------------------------------------------------------------ */
 
 .connect-form {
@@ -885,28 +911,6 @@ svg {
   font-size: 13px;
 }
 
-.chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 16px;
-}
-
-.chip {
-  padding: 6px 12px;
-  border: 0;
-  border-radius: 999px;
-  background: var(--bg);
-  color: var(--sub);
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.chip[aria-pressed="true"] {
-  background: var(--blue-fill);
-  color: #ffffff;
-}
-
 .empty {
   padding: 24px 0;
   font-size: 14px;
@@ -919,99 +923,13 @@ svg {
   gap: 16px;
 }
 
-.log-day-title {
-  margin: 0 0 4px;
-  padding: 0 4px;
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--muted);
-}
-
-.log-lines {
-  display: grid;
-}
-
-/* One change per line: time, machine, what happened, detail. */
-.log-line {
-  display: grid;
-  grid-template-columns: 64px minmax(0, 1fr);
-  align-items: baseline;
-  column-gap: 12px;
-  padding: 9px 4px;
-  border-top: 1px solid var(--line);
-  font-size: 14px;
-  font-variant-numeric: tabular-nums;
-}
-
-.log[data-machine] .log-line {
-  grid-template-columns: 64px 112px minmax(0, 1fr);
-}
-
-.log-line time {
-  color: var(--muted);
-}
-
-.log-machine {
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.log-machine small {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--muted);
-}
-
-.log-label {
-  font-weight: 700;
-}
-
-/* What happened, with its detail beside it (wrapping under it when narrow). */
-.log-what {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 10px;
-  min-width: 0;
-}
-
-.log-detail {
-  font-size: 12px;
-  color: var(--muted);
-}
-
-.log-line[data-tone="busy"] .log-label {
-  color: var(--blue);
-}
-
-.log-line[data-tone="free"] .log-label {
-  color: var(--green);
-}
-
-.log-line[data-tone="problem"] .log-label {
-  color: var(--red);
-}
-
-.log-line[data-tone="plain"] .log-label {
-  font-weight: 600;
-  color: var(--sub);
-}
-
 @media (max-width: 640px) {
   .admin {
     padding: 14px 16px 28px;
   }
-
-  .log[data-machine] .log-line {
-    grid-template-columns: 62px minmax(0, 1fr);
-  }
-
-  .log[data-machine] .log-what {
-    grid-column: 2;
-  }
 }
 
-/* ---- Per-machine lists and the machine log modal ----------------------- */
+/* ---- Admin machine list ------------------------------------------------ */
 
 .device-area + .device-area {
   margin-top: 20px;
@@ -1046,56 +964,115 @@ svg {
   }
 }
 
-.device-list {
+.device-kind-title {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.device-edit-list {
   display: grid;
   gap: 4px;
-  margin: 0;
+  margin: 0 0 6px;
   padding: 0;
   list-style: none;
 }
 
-.device-row {
-  display: flex;
+/* One machine: name, SmartThings link, maintenance, remove. */
+.device-edit {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 8px;
-  width: 100%;
-  padding: 10px 12px;
-  border: 0;
+  padding: 6px 8px;
   border-radius: 10px;
   background: var(--bg);
-  text-align: left;
   font-size: 14px;
 }
 
-.device-row:hover:not(:disabled) {
-  background: var(--blue-soft);
+.device-edit[data-maintenance] {
+  opacity: 0.7;
 }
 
-.device-row:disabled {
-  cursor: default;
-  color: var(--faint);
+.device-name-input,
+.device-link {
+  min-width: 0;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
 }
 
-.device-name {
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.device-busy {
-  padding: 1px 6px;
-  border-radius: 999px;
-  background: var(--blue-soft);
-  color: var(--blue);
-  font-size: 11px;
+.device-name-input {
   font-weight: 700;
 }
 
-.device-note {
-  margin-left: auto;
+.device-toggle {
+  display: flex;
+  align-items: center;
+  gap: 4px;
   font-size: 12px;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--sub);
   white-space: nowrap;
+}
+
+.device-remove,
+.device-add {
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.device-remove:hover {
+  color: var(--red);
+}
+
+.device-add:hover:not(:disabled) {
+  color: var(--blue);
+}
+
+.device-add:disabled {
+  opacity: 0.5;
+}
+
+.device-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 16px;
+  margin-top: 20px;
+}
+
+.device-actions .feedback {
+  flex: 1;
+  margin: 0;
+  color: var(--muted);
+}
+
+.device-actions .feedback.success {
+  color: var(--green);
+}
+
+.device-actions .text-button:disabled {
+  opacity: 0.5;
+}
+
+@media (max-width: 480px) {
+  .device-edit {
+    grid-template-columns: 56px minmax(0, 1fr) auto;
+  }
+
+  .device-toggle {
+    grid-column: 2;
+  }
 }
 
 dialog {
@@ -1128,12 +1105,6 @@ dialog::backdrop {
 .dialog-head h2 small {
   font-size: 14px;
   font-weight: 600;
-  color: var(--muted);
-}
-
-.dialog-note {
-  margin-bottom: 8px;
-  font-size: 13px;
   color: var(--muted);
 }
 

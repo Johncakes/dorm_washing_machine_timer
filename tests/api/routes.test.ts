@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { POST as login } from "@/app/api/admin/login/route";
-import { GET as log } from "@/app/api/admin/log/route";
+import { GET as devices, PUT as saveDevices } from "@/app/api/admin/devices/route";
+import { GET as status } from "@/app/api/admin/status/route";
 import { POST as logout } from "@/app/api/admin/logout/route";
 import { GET as adminSession } from "@/app/api/admin/session/route";
 import { POST as connectToken } from "@/app/api/admin/token/route";
@@ -10,7 +11,18 @@ import { openDatabase } from "@/lib/server/db";
 import { resetThrottle } from "@/lib/server/admin";
 import { clearHealthCache } from "@/lib/server/health-cache";
 import { adoptToken, pollOnce, resetPoller, startPoller, usePollerDatabase } from "@/lib/server/poller";
-import { ORIGIN, SESSION_KEY, SESSION_MACHINES, TOKEN, apiRequest, cookiePair, healthySamsung, mockSamsung, noSamsung } from "../helpers";
+import {
+  DEVICE_ID,
+  ORIGIN,
+  SESSION_KEY,
+  SESSION_MACHINES,
+  TOKEN,
+  apiRequest,
+  cookiePair,
+  healthySamsung,
+  mockSamsung,
+  noSamsung,
+} from "../helpers";
 
 const ADMIN = { user: "admin", password: "correct horse battery" };
 
@@ -162,12 +174,12 @@ describe("admin sign-in", () => {
   });
 });
 
-describe("admin token and log", () => {
-  it("requires an admin for the token and the log", async () => {
+describe("admin token and status", () => {
+  it("requires an admin for the token and the status", async () => {
     const fetch = noSamsung();
 
     expect((await connectToken(apiRequest("admin/token", { method: "POST", body: { token: TOKEN } }))).status).toBe(401);
-    expect((await log(apiRequest("admin/log"))).status).toBe(401);
+    expect((await status(apiRequest("admin/status"))).status).toBe(401);
     expect(fetch).not.toHaveBeenCalled();
   });
 
@@ -182,9 +194,8 @@ describe("admin token and log", () => {
     expect(text).not.toContain(TOKEN);
     expect(JSON.parse(text)).toMatchObject({ polling: true, machineCount: 1 });
 
-    const body = await (await log(apiRequest("admin/log", { cookie }))).json();
-    expect(body.poller).toMatchObject({ polling: true, logging: true });
-    expect(body).toMatchObject({ cycles: [], outages: [] });
+    const body = await (await status(apiRequest("admin/status", { cookie }))).json();
+    expect(body).toMatchObject({ polling: true, logging: true, machineCount: 1 });
   });
 
   it("rejects a malformed token and maps Samsung errors", async () => {
@@ -202,6 +213,48 @@ describe("admin token and log", () => {
     expect(limited.status).toBe(429);
     expect((await limited.json()).retryAfter).toBe(45);
     expect(limited.headers.get("retry-after")).toBe("45");
+  });
+});
+
+describe("admin devices", () => {
+  it("requires an admin", async () => {
+    expect((await devices(apiRequest("admin/devices"))).status).toBe(401);
+    expect((await saveDevices(apiRequest("admin/devices", { method: "PUT", body: { slots: [] } }))).status).toBe(401);
+  });
+
+  it("links a new token's machines, then shows renames, removals and maintenance on the dashboard", async () => {
+    const cookie = await adminCookie();
+    healthySamsung();
+
+    await connectToken(apiRequest("admin/token", { method: "POST", body: { token: TOKEN }, cookie }));
+
+    const before = await (await devices(apiRequest("admin/devices", { cookie }))).json();
+    expect(before.smartThings).toEqual([{ kind: "washer", deviceId: DEVICE_ID, label: "device" }]);
+    expect(before.slots).toContainEqual(expect.objectContaining({ kind: "washer", id: 1, deviceId: DEVICE_ID }));
+
+    const slots = before.slots
+      .filter((slot: { area: string }) => slot.area === "다산")
+      .map((slot: { kind: string; id: number }) =>
+        slot.kind === "washer" && slot.id === 1 ? { ...slot, name: "A", maintenance: true } : slot,
+      );
+
+    const saved = await saveDevices(apiRequest("admin/devices", { method: "PUT", body: { slots }, cookie }));
+
+    expect(saved.status).toBe(200);
+
+    const board = await (await live(apiRequest("laundry/live"))).json();
+    expect(board.layout).toHaveLength(10);
+    expect(board.layout[0]).not.toHaveProperty("deviceId");
+    expect(board.layout).toContainEqual({ id: 1, area: "다산", kind: "washer", name: "A", maintenance: true });
+  });
+
+  it("rejects names that don't fit", async () => {
+    const cookie = await adminCookie();
+    const slots = [{ id: null, area: "다산", kind: "washer", name: "much too long", maintenance: false, deviceId: null }];
+    const response = await saveDevices(apiRequest("admin/devices", { method: "PUT", body: { slots }, cookie }));
+
+    expect(response.status).toBe(400);
+    expect((await response.json()).code).toBe("BAD_DEVICES");
   });
 });
 
@@ -231,13 +284,13 @@ describe("device health", () => {
 describe("machine history", () => {
   it("returns one machine's recent uses to anyone and rejects unknown machines", async () => {
     const fetch = noSamsung();
-    const ok = await history(apiRequest("laundry/history?area=다산&kind=washer&id=3"));
+    const ok = await history(apiRequest("laundry/history?kind=washer&id=3"));
 
     expect(ok.status).toBe(200);
     expect(await ok.json()).toEqual({ cycles: [] });
-    expect((await history(apiRequest("laundry/history?area=다산&kind=toaster&id=3"))).status).toBe(404);
-    expect((await history(apiRequest("laundry/history?area=다산&kind=washer&id=9"))).status).toBe(404);
-    expect((await history(apiRequest("laundry/history?kind=washer&id=3"))).status).toBe(404);
+    expect((await history(apiRequest("laundry/history?kind=toaster&id=3"))).status).toBe(404);
+    expect((await history(apiRequest("laundry/history?kind=washer&id=100"))).status).toBe(404);
+    expect((await history(apiRequest("laundry/history?kind=washer"))).status).toBe(404);
     expect(fetch).not.toHaveBeenCalled();
   });
 });
@@ -279,11 +332,11 @@ describe("disconnected machines", () => {
         expect.objectContaining({ kind: "washer", id: 3, status: "disconnected", updatedAt: "2026-11-27T09:00:00Z" }),
       );
 
-      const old = await (await history(apiRequest("laundry/history?area=다산&kind=washer&id=3"))).json();
+      const old = await (await history(apiRequest("laundry/history?kind=washer&id=3"))).json();
       expect(old.cycles).toMatchObject([{ kind: "washer", id: 3, startedAt: "2026-11-27T07:10:00Z", outcome: "stopped" }]);
 
-      // The other area's washer 3 is a different machine with no history.
-      expect(await (await history(apiRequest("laundry/history?area=율곡&kind=washer&id=3"))).json()).toEqual({ cycles: [] });
+      // The other area's third washer has its own id and no history.
+      expect(await (await history(apiRequest("laundry/history?kind=washer&id=8"))).json()).toEqual({ cycles: [] });
     } finally {
       vi.useRealTimers();
     }

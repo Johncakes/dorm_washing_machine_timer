@@ -1,6 +1,6 @@
 import "server-only";
 import { z } from "zod";
-import type { LiveMachineState, MachineKind, MachineStatus } from "@/lib/laundry/types";
+import type { LiveMachineState, MachineKind, MachineStatus, SmartThingsMachine } from "@/lib/laundry/types";
 import { MACHINES_PER_KIND } from "@/lib/laundry/machines";
 import { DEVICE_ID_PATTERN, type DeviceEntry } from "./devices";
 import { cachedHealth } from "./health-cache";
@@ -463,13 +463,8 @@ export function labelNumber(label: string | null | undefined): number | null {
   return Number.isInteger(n) && n >= 1 && n <= MACHINES_PER_KIND ? n : null;
 }
 
-/**
- * Lists the token's devices and numbers washers and dryers by the number in their
- * SmartThings label, so "Dryer 3" is dryer 3. A machine whose label has no number
- * from 1 to 5, or whose number is already taken, gets the lowest free number of its
- * kind, in the order Samsung returns them. Machines beyond five of a kind are left out.
- */
-export async function discoverMachines(token: string): Promise<DeviceEntry[]> {
+/** Every washer and dryer the token can see, with its SmartThings name, in the order Samsung returns them. */
+export async function listMachines(token: string): Promise<SmartThingsMachine[]> {
   const items: DeviceListItem[] = [];
   let url: string | null | undefined = API_BASE;
 
@@ -481,22 +476,37 @@ export async function discoverMachines(token: string): Promise<DeviceEntry[]> {
     url = list._links?.next?.href;
   }
 
-  const machines: DeviceEntry[] = [];
-  const unnumbered: { kind: MachineKind; deviceId: string }[] = [];
-  const taken = { washer: new Set<number>(), dryer: new Set<number>() };
+  const machines: SmartThingsMachine[] = [];
 
   for (const item of items) {
     const kind = kindOf(item);
 
-    if (!kind || !DEVICE_ID_PATTERN.test(item.deviceId)) continue;
+    if (kind && DEVICE_ID_PATTERN.test(item.deviceId)) machines.push({ kind, deviceId: item.deviceId, label: item.label ?? null });
+  }
 
-    const id = labelNumber(item.label);
+  return machines;
+}
 
-    if (id !== null && !taken[kind].has(id)) {
-      taken[kind].add(id);
-      machines.push({ kind, id, deviceId: item.deviceId });
+/**
+ * Numbers washers and dryers by the number in their SmartThings label, so
+ * "Dryer 3" is dryer 3. A machine whose label has no number from 1 to 5, or whose
+ * number is already taken, gets the lowest free number of its kind, in list
+ * order. Machines beyond five of a kind are left out. Only used to link a first
+ * token's machines before an admin has linked any by hand.
+ */
+export function numberMachines(found: readonly SmartThingsMachine[]): DeviceEntry[] {
+  const machines: DeviceEntry[] = [];
+  const unnumbered: SmartThingsMachine[] = [];
+  const taken = { washer: new Set<number>(), dryer: new Set<number>() };
+
+  for (const machine of found) {
+    const id = labelNumber(machine.label);
+
+    if (id !== null && !taken[machine.kind].has(id)) {
+      taken[machine.kind].add(id);
+      machines.push({ kind: machine.kind, id, deviceId: machine.deviceId });
     } else {
-      unnumbered.push({ kind, deviceId: item.deviceId });
+      unnumbered.push(machine);
     }
   }
 
@@ -512,6 +522,11 @@ export async function discoverMachines(token: string): Promise<DeviceEntry[]> {
   const KIND_ORDER = { washer: 0, dryer: 1 };
 
   return machines.sort((a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || a.id - b.id);
+}
+
+/** Lists the token's washers and dryers and numbers them; see `numberMachines`. */
+export async function discoverMachines(token: string): Promise<DeviceEntry[]> {
+  return numberMachines(await listMachines(token));
 }
 
 // --- Reading ----------------------------------------------------------------

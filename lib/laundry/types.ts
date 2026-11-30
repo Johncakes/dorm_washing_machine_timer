@@ -1,7 +1,11 @@
 /** Types shared by the API routes and the dashboard UI. API types are derived from `schemas.ts`. */
 import type { z } from "zod";
 import type {
-  AdminLogResponseSchema,
+  AdminDevicesRequestSchema,
+  AdminDevicesResponseSchema,
+  AdminSlotSchema,
+  LayoutSlotSchema,
+  SmartThingsMachineSchema,
   AdminSessionResponseSchema,
   ApiErrorSchema,
   DoorStateSchema,
@@ -32,6 +36,10 @@ export type DoorState = z.infer<typeof DoorStateSchema>;
 /** A machine as the dashboard draws it: demo data, an unconnected slot, or a live reading. */
 export interface Machine {
   id: number;
+  /** What the card calls it; the id when unset. */
+  name?: string;
+  /** An admin marked it as under maintenance. */
+  maintenance?: boolean;
   status: MachineStatus;
   /** Minutes left, as reported by the device. Only set while running. */
   remaining?: number | null;
@@ -78,7 +86,15 @@ export type Outage = z.infer<typeof OutageSchema>;
 
 export type PollerStatus = z.infer<typeof PollerStatusSchema>;
 
-export type AdminLogResponse = z.infer<typeof AdminLogResponseSchema>;
+export type LayoutSlot = z.infer<typeof LayoutSlotSchema>;
+
+export type AdminSlot = z.infer<typeof AdminSlotSchema>;
+
+export type SmartThingsMachine = z.infer<typeof SmartThingsMachineSchema>;
+
+export type AdminDevicesResponse = z.infer<typeof AdminDevicesResponseSchema>;
+
+export type AdminDevicesRequest = z.infer<typeof AdminDevicesRequestSchema>;
 
 export type MachineHistoryResponse = z.infer<typeof MachineHistoryResponseSchema>;
 

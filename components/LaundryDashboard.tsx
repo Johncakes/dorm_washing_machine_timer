@@ -7,7 +7,7 @@ import { usePushAlerts } from "@/hooks/usePushAlerts";
 import { useNow } from "@/hooks/useNow";
 import { KIND_LABELS, tokenWarning } from "@/lib/laundry/format";
 import { machineKey } from "@/lib/laundry/push";
-import { type AreaName, AREAS, LIVE_AREA, ROW_KINDS, unconnectedMachines, withLiveMachines } from "@/lib/laundry/machines";
+import { AREAS, MACHINES_PER_KIND, ROW_KINDS, rowSlots, slotMachine, widestRow } from "@/lib/laundry/machines";
 import { Brand } from "./Brand";
 import { MachineCard } from "./MachineCard";
 import { MachineDetail } from "./MachineDetail";
@@ -23,16 +23,19 @@ export function LaundryDashboard() {
   const hourCycle = useHourCycle();
   const now = useNow(30_000);
 
-  const liveMachines = withLiveMachines(board.machines);
-  const empty = unconnectedMachines();
   const warning = board.loading ? null : tokenWarning(board.tokenExpiresBy, now);
-  const [selected, setSelected] = useState<{ area: AreaName; kind: MachineKind; id: number } | null>(null);
+  const [selected, setSelected] = useState<{ kind: MachineKind; id: number } | null>(null);
   // The open pop-up follows the live reading, so its minutes keep counting down.
-  const detailArea = selected ? (selected.area === LIVE_AREA ? liveMachines : empty) : null;
-  const detail = selected && detailArea ? (detailArea[selected.kind][selected.id - 1] ?? null) : null;
+  const selectedSlot = selected ? board.layout.find((slot) => slot.kind === selected.kind && slot.id === selected.id) : undefined;
+  const detail = selectedSlot ? slotMachine(selectedSlot, board.machines) : null;
+  // Cards are sized so the longest row fits; rows with fewer machines leave space on the right.
+  const columns = Math.max(MACHINES_PER_KIND, widestRow(board.layout));
+
+  // SAFETY: --cols is a custom property, which CSSProperties doesn't list; its value is a plain number.
+  const boardStyle = { "--cols": columns } as React.CSSProperties;
 
   return (
-    <main className="board" data-clock={hourCycle}>
+    <main className="board" data-clock={hourCycle} style={boardStyle}>
       <header className="bar">
         <Brand />
         <div className="bar-actions">
@@ -57,43 +60,38 @@ export function LaundryDashboard() {
       )}
 
       <div className="areas">
-        {AREAS.map((area) => {
-          const machines = area.name === LIVE_AREA ? liveMachines : empty;
-
-          return (
-            <section key={area.name} className="area" aria-labelledby={`area-${area.name}`}>
-              <div className="area-head">
-                <h2 className="area-title" id={`area-${area.name}`}>
-                  {area.name}
-                  <small>({area.group})</small>
-                </h2>
+        {AREAS.map((area) => (
+          <section key={area.name} className="area" aria-labelledby={`area-${area.name}`}>
+            <div className="area-head">
+              <h2 className="area-title" id={`area-${area.name}`}>
+                {area.name}
+                <small>({area.group})</small>
+              </h2>
+            </div>
+            {ROW_KINDS.map((kind) => (
+              <div key={kind} className="row">
+                <span className="row-label">{KIND_LABELS[kind]}</span>
+                <ol className="cards">
+                  {rowSlots(board.layout, area.name, kind).map((slot) => (
+                    <MachineCard
+                      key={slot.id}
+                      machine={slotMachine(slot, board.machines)}
+                      kind={kind}
+                      alert={!slot.maintenance && alerts.waiting.has(machineKey({ kind, id: slot.id }))}
+                      onOpen={() => setSelected({ kind, id: slot.id })}
+                    />
+                  ))}
+                </ol>
               </div>
-              {ROW_KINDS.map((kind) => (
-                <div key={kind} className="row">
-                  <span className="row-label">{KIND_LABELS[kind]}</span>
-                  <ol className="cards">
-                    {machines[kind].map((machine) => (
-                      <MachineCard
-                        key={machine.id}
-                        machine={machine}
-                        kind={kind}
-                        alert={area.name === LIVE_AREA && alerts.waiting.has(machineKey({ kind, id: machine.id }))}
-                        onOpen={() => setSelected({ area: area.name, kind, id: machine.id })}
-                      />
-                    ))}
-                  </ol>
-                </div>
-              ))}
-            </section>
-          );
-        })}
+            ))}
+          </section>
+        ))}
       </div>
 
       <MachineDetail
         machine={detail}
-        area={selected?.area ?? LIVE_AREA}
         kind={selected?.kind ?? "washer"}
-        alerts={selected?.area === LIVE_AREA ? alerts : null}
+        alerts={detail?.maintenance ? null : alerts}
         onClose={() => setSelected(null)}
       />
     </main>

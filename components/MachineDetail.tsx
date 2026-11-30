@@ -4,8 +4,17 @@ import { useEffect, useState } from "react";
 import type { PushAlerts } from "@/hooks/usePushAlerts";
 import { laundryApi } from "@/lib/laundry/api-client";
 import { machineKey, pushHint } from "@/lib/laundry/push";
-import { KIND_LABELS, STATUS_LABELS, clockTime, doorLabel, doorNote, finishTime, isTimed, statusTone } from "@/lib/laundry/format";
-import type { AreaName } from "@/lib/laundry/machines";
+import {
+  KIND_LABELS,
+  MAINTENANCE_LABEL,
+  STATUS_LABELS,
+  clockTime,
+  doorLabel,
+  doorNote,
+  finishTime,
+  isTimed,
+  statusTone,
+} from "@/lib/laundry/format";
 import { OUTCOME_LABELS, changeText, dateTime, duration, minutesBetween, splitUses, timeOnly, usesByDay } from "@/lib/laundry/log-format";
 import type { Cycle, Machine, MachineKind } from "@/lib/laundry/types";
 import { BellIcon, CloseIcon } from "./icons";
@@ -14,9 +23,8 @@ import { Modal } from "./Modal";
 interface MachineDetailProps {
   /** The machine to show, kept up to date by the dashboard's polling, or null when closed. */
   machine: Machine | null;
-  area: AreaName;
   kind: MachineKind;
-  /** This browser's "finished" notifications; null where they can't be set (unconnected areas). */
+  /** This browser's "finished" notifications; null where they can't be set (machines under maintenance). */
   alerts: PushAlerts | null;
   onClose: () => void;
 }
@@ -27,7 +35,7 @@ type History = { state: "loading" } | { state: "ready"; cycles: Cycle[] } | { st
  * A machine's details: how many minutes are left and when it ends, when the
  * current use started and what it has done so far, and the use before it.
  */
-export function MachineDetail({ machine, area, kind, alerts, onClose }: MachineDetailProps) {
+export function MachineDetail({ machine, kind, alerts, onClose }: MachineDetailProps) {
   const [history, setHistory] = useState<History>({ state: "loading" });
   const open = machine !== null;
   const id = machine?.id ?? 0;
@@ -39,14 +47,14 @@ export function MachineDetail({ machine, area, kind, alerts, onClose }: MachineD
 
     let cancelled = false;
 
-    void laundryApi.history(area, kind, id).then((result) => {
+    void laundryApi.history(kind, id).then((result) => {
       if (!cancelled) setHistory(result.ok ? { state: "ready", cycles: result.data.cycles } : { state: "error" });
     });
 
     return () => {
       cancelled = true;
     };
-  }, [open, area, kind, id, status]);
+  }, [open, kind, id, status]);
 
   const uses = history.state === "ready" ? splitUses(status, history.cycles) : { current: null, previous: [] };
   const tone = machine ? statusTone(machine) : null;
@@ -66,11 +74,11 @@ export function MachineDetail({ machine, area, kind, alerts, onClose }: MachineD
           <div className="dialog-head">
             <div className="detail-title">
               <h2 id="machine-detail-title">
-                {KIND_LABELS[kind]} {machine.id}
+                {KIND_LABELS[kind]} {machine.name ?? machine.id}
               </h2>
-              <span className="detail-status" data-tone={tone ?? undefined}>
-                {tone && <span className="card-bubble" data-tone={tone} aria-hidden="true" />}
-                {STATUS_LABELS[machine.status]}
+              <span className="detail-status" data-tone={machine.maintenance ? undefined : (tone ?? undefined)}>
+                {tone && !machine.maintenance && <span className="card-bubble" data-tone={tone} aria-hidden="true" />}
+                {machine.maintenance ? MAINTENANCE_LABEL : STATUS_LABELS[machine.status]}
               </span>
             </div>
             <button type="button" className="icon-button" aria-label="닫기" onClick={onClose}>
@@ -122,6 +130,8 @@ interface ConnectionNoteProps {
 
 /** Why a disconnected machine has no live reading, and that its earlier uses are still below. */
 function ConnectionNote({ machine }: ConnectionNoteProps) {
+  if (machine.maintenance) return <p className="detail-note detail-warning">이 기기는 점검 중이에요. 이전 기록은 아래에서 볼 수 있어요.</p>;
+
   if (machine.status === "disconnected")
     return (
       <p className="detail-note detail-warning">

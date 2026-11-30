@@ -1,7 +1,7 @@
 import { PushRequestSchema } from "@/lib/laundry/schemas";
 import type { PushConfigResponse, PushStateResponse } from "@/lib/laundry/types";
 import { guard } from "@/lib/server/guard";
-import { currentReading, usageLog } from "@/lib/server/poller";
+import { currentReading, underMaintenance, usageLog } from "@/lib/server/poller";
 import { addSubscription, isPushEndpoint, removeSubscription, vapidConfig, waitingMachines } from "@/lib/server/push";
 import { apiError, json, readJsonBody } from "@/lib/server/responses";
 
@@ -38,6 +38,8 @@ export async function POST(request: Request) {
   if (body.action === "subscribe") {
     const { kind, id } = body.machine;
     const machine = currentReading()?.find((reading) => reading.kind === kind && reading.id === id);
+
+    if (underMaintenance(body.machine)) return apiError("PUSH_NOT_RUNNING", "점검 중인 기기는 알림을 받을 수 없어요.", 409);
 
     if (machine?.status !== "running" && machine?.status !== "paused")
       return apiError("PUSH_NOT_RUNNING", "작동 중인 기기만 알림을 받을 수 있어요.", 409);
