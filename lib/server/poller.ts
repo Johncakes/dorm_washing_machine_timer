@@ -19,7 +19,7 @@ import { serverKey } from "./guard";
 import { readUsageLog } from "./cycles";
 import { type Extension, applyExtensions, machineKey, timeIncreases } from "./extensions";
 import { type PushSender, type TimeIncrease, claimFinished, deliver, increaseJobs, vapidConfig, webPushSender } from "./push";
-import { type OutageReason, currentOutage, endOutage, knownMachines, recordReadings, startOutage } from "./recorder";
+import { type OutageReason, currentOutage, endOutage, knownMachines, pruneLog, recordReadings, startOutage } from "./recorder";
 import { UpstreamError, listMachines, readMachines } from "./smartthings";
 
 /**
@@ -40,6 +40,9 @@ const RESTART_GAP_MS = POLL_INTERVAL_MS * 3;
 
 const PLAN_PAUSE_MS = 5 * 60_000;
 
+/** How often old usage-log rows are deleted. */
+const PRUNE_INTERVAL_MS = 60 * 60_000;
+
 interface PollerState {
   db: DatabaseSync | null;
   token: string | null;
@@ -59,6 +62,8 @@ interface PollerState {
   extensions: Map<string, Extension>;
   /** Overrides how finished-cycle notifications go out; null uses Web Push with the configured VAPID keys. */
   pushSender: PushSender | null;
+  /** When old usage-log rows were last deleted. */
+  prunedAt: number;
 }
 
 declare global {
@@ -79,6 +84,7 @@ const state: PollerState = (globalThis.__laundryPoller ??= {
   busy: false,
   extensions: new Map(),
   pushSender: null,
+  prunedAt: 0,
 });
 
 /** The configured key, or null. A temporary per-process key is useless after a restart, so the token isn't stored with one. */
@@ -181,6 +187,11 @@ export async function pollOnce(now = Date.now()) {
   if (state.busy || now < state.pausedUntil) return;
 
   const at = new Date(now).toISOString();
+
+  if (now - state.prunedAt >= PRUNE_INTERVAL_MS) {
+    state.prunedAt = now;
+    logSafely((db) => pruneLog(db, now));
+  }
 
   if (!state.token) {
     // An outage already open (say, the token expired) keeps its reason.
@@ -518,6 +529,7 @@ export function resetPoller() {
     busy: false,
     extensions: new Map(),
     pushSender: null,
+    prunedAt: 0,
   });
 }
 

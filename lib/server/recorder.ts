@@ -231,3 +231,34 @@ export function startOutage(db: DatabaseSync, reason: OutageReason, at: string) 
 export function endOutage(db: DatabaseSync, at: string) {
   db.prepare("UPDATE outages SET ended_at = ? WHERE ended_at IS NULL").run(at);
 }
+
+// --- Retention ----------------------------------------------------------------
+
+/** How long the usage log keeps changes and outages. */
+export const LOG_RETENTION_DAYS = 30;
+
+/**
+ * Deletes changes and finished outages older than LOG_RETENTION_DAYS. Each attribute
+ * keeps its newest change from before the cutoff, so cycle building still knows the
+ * state a machine was in when the kept window starts.
+ */
+export function pruneLog(db: DatabaseSync, now = Date.now()) {
+  const cutoff = new Date(now - LOG_RETENTION_DAYS * 24 * 60 * 60 * 1000).toISOString();
+
+  return transaction(db, () => ({
+    changes: Number(
+      db
+        .prepare(
+          `DELETE FROM attribute_changes
+           WHERE observed_at < ?
+             AND id NOT IN (
+               SELECT MAX(id) FROM attribute_changes
+               WHERE observed_at < ?
+               GROUP BY device_id, component, capability, attribute
+             )`,
+        )
+        .run(cutoff, cutoff).changes,
+    ),
+    outages: Number(db.prepare("DELETE FROM outages WHERE ended_at IS NOT NULL AND ended_at < ?").run(cutoff).changes),
+  }));
+}

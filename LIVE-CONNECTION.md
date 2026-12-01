@@ -39,6 +39,8 @@ The log is a SQLite file (`lib/server/db.ts`):
 
 The first poll after a machine is added logs its starting values (about 30 rows per machine); after that, a running cycle adds roughly one row a minute.
 
+The log keeps 30 days (`LOG_RETENTION_DAYS` in `lib/server/recorder.ts`). The poller deletes older changes and finished outages when it starts and then once an hour. Each attribute keeps its newest change from before the cutoff, so cycle building still knows what state a machine was in at the start of the kept window.
+
 A dryer was seen on 2026-11-28 finishing a cycle (job state `finished`, progress 100) while its operating state stayed `running` for hours; the SmartThings app said the cycle was complete. A machine in that state, with no cycle field changed for 10 minutes and no power draw, is shown as done (`ready`, 완료).
 
 ## Disconnected machines
