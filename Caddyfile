@@ -1,0 +1,6 @@
+# Gets a Let's Encrypt certificate for SITE_HOST and passes requests to the app.
+# Caddy forwards the original Host and sets X-Forwarded-Proto, which the app's guard relies on.
+{$SITE_HOST} {
+	encode zstd gzip
+	reverse_proxy app:3000
+}

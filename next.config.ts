@@ -2,6 +2,8 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // Copies just the files the server needs into .next/standalone, for the Docker image.
+  output: "standalone",
   // Lets the dev server's assets load from the same extra hostnames the API accepts.
   allowedDevOrigins: (process.env.LAUNDRY_ALLOWED_HOSTS ?? "")
     .split(",")
