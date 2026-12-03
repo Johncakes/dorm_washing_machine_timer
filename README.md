@@ -75,10 +75,36 @@ npm run gen-vapid >> .env.local   # VAPID 키 한 쌍 생성 (최초 1회)
 
 `compose.yaml`은 앱과 Caddy(HTTPS)를 함께 실행합니다. Caddy가 80·443 포트에서 Let's Encrypt 인증서를 자동으로 받아 앱으로 넘깁니다. 사용 기록 DB는 Docker 볼륨 `laundry-data`에 남습니다.
 
+### 자동 배포 (GitHub Actions)
+
+`main`에 push하면 `.github/workflows/deploy.yml`이 다음을 차례로 실행합니다. Pull request에서는 검사만 합니다.
+
+1. **검사**: lint, 서식, 타입 검사, 테스트. 하나라도 실패하면 배포하지 않습니다.
+2. **빌드**: GitHub의 ARM 러너에서 이미지를 만들어 `ghcr.io/johncakes/dorm_washing_machine_timer:<커밋>`으로 올립니다. 서버는 빌드하지 않습니다.
+3. **배포**: 배포 전용 SSH 키로 서버에 접속합니다. 이 키는 `tools/server-deploy.sh`만 실행할 수 있습니다. 스크립트가 해당 커밋을 checkout하고 이미지를 받아 다시 시작한 뒤, 앱이 응답하는지 확인합니다.
+
+필요한 저장소 설정:
+
+| 이름                 | 종류     | 값                                           |
+| -------------------- | -------- | -------------------------------------------- |
+| `DEPLOY_SSH_KEY`     | Secret   | 배포 전용 SSH 개인 키                        |
+| `DEPLOY_KNOWN_HOSTS` | Variable | 서버의 호스트 키(`known_hosts` 형식)         |
+| `DEPLOY_TARGET`      | Variable | `사용자@서버주소`                            |
+| `LAUNDRY_PUBLIC_URL` | Variable | 사이트 주소(링크 미리보기용, 빌드할 때 읽음) |
+
+ghcr.io 패키지는 서버가 로그인 없이 받을 수 있도록 공개(Public)로 둡니다. 비밀 값은 이미지에 들어가지 않고 서버의 `.env`에만 있습니다.
+
+### 서버 준비 (최초 1회)
+
 1. 서버 방화벽(클라우드 보안 규칙과 서버 `iptables` 모두)에서 TCP 80·443을 엽니다.
 2. 사이트 주소(예: DuckDNS 이름)가 서버 공인 IP를 가리키게 합니다.
-3. 서버에 `/srv/laundry/` 폴더와 `.env`를 만들고 `chmod 600`으로 보호합니다. `.env.example`의 값에 더해 `SITE_HOST=사이트주소`를 넣습니다. `LAUNDRY_ALLOWED_HOSTS`와 `LAUNDRY_PUBLIC_URL`은 `SITE_HOST`에서 자동으로 정해집니다. 키는 개발용과 따로 새로 만드세요.
-4. 이 컴퓨터에서 `tools/deploy.sh`를 실행합니다. 커밋된 HEAD를 서버로 보내 이미지를 빌드하고 다시 시작합니다(SSH 호스트 기본값 `oci`). 서버의 `.env`는 건드리지 않습니다.
+3. `/srv/laundry`를 이 저장소의 git checkout으로 만들고, 그 안에 `.env`를 만들어 `chmod 600`으로 보호합니다. `.env.example`의 값에 더해 `SITE_HOST=사이트주소`를 넣습니다. `LAUNDRY_ALLOWED_HOSTS`와 `LAUNDRY_PUBLIC_URL`은 `SITE_HOST`에서 자동으로 정해집니다. 키는 개발용과 따로 새로 만드세요. `IMAGE_TAG`는 배포 스크립트가 채웁니다.
+4. 배포 키의 공개 키를 서버의 `~/.ssh/authorized_keys`에 `command="/srv/laundry/tools/server-deploy.sh",restrict ssh-ed25519 …` 형식으로 넣습니다.
+
+### 직접 배포·되돌리기
+
+- GitHub Actions를 쓸 수 없을 때: `tools/deploy.sh [커밋]`. 서버에서 직접 빌드하므로 몇 분 걸리고 CPU를 많이 씁니다. 커밋은 GitHub에 올라가 있어야 합니다.
+- 이전 버전으로 되돌리기: `ssh oci /srv/laundry/tools/server-deploy.sh <이전 커밋 전체 해시>`. 서버는 최근 이미지 5개를 보관하고, 없으면 ghcr.io에서 다시 받습니다.
 
 사이트 주소를 바꾸면 기존 알림 신청이 모두 무효가 되므로, 공개하기 전에 주소를 정하세요.
 

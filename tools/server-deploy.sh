@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# Runs on the server, in /srv/laundry (a git checkout). Switches to one commit:
+# checks out its compose files, then pulls its image from ghcr.io (or builds it
+# with --build), restarts, and waits until the app answers.
+#
+#   server-deploy.sh <full commit sha> [--build]
+#
+# GitHub Actions' deploy key may run only this script: its authorized_keys entry
+# forces it, and the requested command arrives in SSH_ORIGINAL_COMMAND.
+# Rolling back is the same call with an older commit.
+set -euo pipefail
+
+read -r sha mode extra <<<"${SSH_ORIGINAL_COMMAND:-$*}" || true
+
+if [[ ! "${sha:-}" =~ ^[0-9a-f]{40}$ || ! "${mode:-}" =~ ^(--build)?$ || -n "${extra:-}" ]]; then
+  echo "usage: server-deploy.sh <full commit sha> [--build]" >&2
+  exit 2
+fi
+
+cd /srv/laundry
+test -f .env || { echo "/srv/laundry/.env is missing" >&2; exit 1; }
+
+echo "==> Checking out ${sha:0:7}"
+git fetch --quiet origin "$sha"
+git checkout --quiet --force "$sha"
+# Removes files the commit no longer has; .env is gitignored, so it stays.
+git clean -fdq
+
+# Remember the version, so a plain `docker compose up -d` keeps running it.
+if grep -q '^IMAGE_TAG=' .env; then
+  sed -i "s/^IMAGE_TAG=.*/IMAGE_TAG=$sha/" .env
+else
+  echo "IMAGE_TAG=$sha" >>.env
+fi
+
+if [[ "$mode" == --build ]]; then
+  echo "==> Building the image here"
+  sudo docker compose build app
+else
+  echo "==> Pulling the image"
+  sudo docker compose pull --quiet app
+fi
+
+echo "==> Restarting"
+sudo docker compose up -d --remove-orphans
+
+echo "==> Waiting for the app"
+for _ in $(seq 30); do
+  if sudo docker compose exec -T app node -e \
+    "fetch('http://127.0.0.1:3000/api/laundry/live').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))" 2>/dev/null; then
+    echo "==> Deployed ${sha:0:7}"
+    # Keep the five newest images for rollbacks; the one in use can't be removed.
+    sudo docker images "$(sudo docker compose config --images app | cut -d: -f1)" --format '{{.Repository}}:{{.Tag}}' |
+      tail -n +6 | xargs -r sudo docker rmi >/dev/null 2>&1 || true
+    exit 0
+  fi
+  sleep 2
+done
+
+echo "==> The app did not answer within a minute. Recent logs:" >&2
+sudo docker compose logs --tail 40 app >&2
+exit 1

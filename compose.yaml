@@ -2,6 +2,8 @@
 # Needs a .env file next to this one with SITE_HOST and the LAUNDRY_* secrets (see .env.example).
 services:
   app:
+    # Built by GitHub Actions for each commit on main; tools/server-deploy.sh sets IMAGE_TAG.
+    image: ghcr.io/johncakes/dorm_washing_machine_timer:${IMAGE_TAG:-local}
     build:
       context: .
       args:
