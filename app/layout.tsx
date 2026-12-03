@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { THEME_BOOT_SCRIPT } from "@/lib/laundry/theme";
+import { Providers } from "./providers";
 import "./globals.css";
 
 const TITLE = "경기푸른미래관 세탁 모니터링";
@@ -39,7 +40,9 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         {/* Applies a saved light/dark choice before the page draws. */}
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
       </head>
-      <body>{children}</body>
+      <body>
+        <Providers>{children}</Providers>
+      </body>
     </html>
   );
 }

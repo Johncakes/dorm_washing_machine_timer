@@ -1,9 +1,11 @@
 "use client";
 
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { adminApi } from "@/lib/laundry/api-client";
 import { KIND_LABELS } from "@/lib/laundry/format";
 import { AREAS, type AreaName, MAX_SLOTS_PER_ROW, ROW_KINDS, linkDevice, numberByPosition, rowSlots } from "@/lib/laundry/machines";
+import { adminDevicesQuery, isNotAdmin, queryKeys, unwrap } from "@/lib/laundry/queries";
 import type { AdminDevicesResponse, AdminSlot, ListedMachine, MachineKind } from "@/lib/laundry/types";
 
 /** A slot being edited. New ones have no id until saved; `key` keeps React rows stable. */
@@ -27,11 +29,17 @@ const toRequest = (slot: DraftSlot) => ({
 const snapshot = (slots: readonly DraftSlot[]) => JSON.stringify(slots.map(toRequest));
 
 interface DevicesPanelProps {
-  /** Bumped to reload the list, e.g. after a new token found other machines. */
-  reload: number;
   onSaved: () => void;
   onSignedOut: () => void;
 }
+
+/** Unsaved edits, and the server's list they were made on: new data from the server replaces them. */
+interface Edit {
+  base: AdminDevicesResponse;
+  slots: DraftSlot[];
+}
+
+type Feedback = { message: string; success: boolean } | null;
 
 /**
  * The dashboard's machine list: for each area, add or remove washers and dryers,
@@ -39,42 +47,52 @@ interface DevicesPanelProps {
  * are numbered by their place in the row, top to bottom. Nothing changes on the
  * dashboard until "저장".
  */
-export function DevicesPanel({ reload, onSaved, onSignedOut }: DevicesPanelProps) {
-  const [draft, setDraft] = useState<DraftSlot[] | null>(null);
-  const [saved, setSaved] = useState<AdminSlot[]>([]);
-  const [smartThings, setSmartThings] = useState<ListedMachine[]>([]);
-  const [feedback, setFeedback] = useState<{ message: string; success: boolean } | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  const apply = (data: AdminDevicesResponse) => {
-    setDraft(toDraft(data.slots));
-    setSaved(data.slots);
-    setSmartThings(data.smartThings);
-  };
+export function DevicesPanel({ onSaved, onSignedOut }: DevicesPanelProps) {
+  const queryClient = useQueryClient();
+  const devices = useQuery(adminDevicesQuery());
+  const [edit, setEdit] = useState<Edit | null>(null);
+  const [feedback, setFeedback] = useState<Feedback>(null);
+  // A load error stays shown until the list is edited, like any other feedback.
+  const [dismissedErrorAt, setDismissedErrorAt] = useState(0);
+  const signedOut = isNotAdmin(devices.error);
 
   useEffect(() => {
-    let cancelled = false;
+    if (signedOut) onSignedOut();
+  }, [signedOut, onSignedOut]);
 
-    void adminApi.devices().then((result) => {
-      if (cancelled) return;
+  const save = useMutation({
+    mutationFn: (slots: DraftSlot[]) => unwrap(adminApi.saveDevices({ slots: slots.map(toRequest) })),
+    onSuccess: (data) => {
+      queryClient.setQueryData(queryKeys.adminDevices, data);
+      setFeedback({ message: "저장했어요", success: true });
+      onSaved();
+    },
+    onError: (error) => {
+      if (isNotAdmin(error)) onSignedOut();
+      else setFeedback({ message: error.message, success: false });
+    },
+  });
 
-      if (result.ok) apply(result.data);
-      else if (result.error.code === "NOT_ADMIN") onSignedOut();
-      else setFeedback({ message: result.error.message, success: false });
-    });
+  const data = devices.data;
 
-    return () => {
-      cancelled = true;
-    };
-  }, [reload, onSignedOut]);
+  if (!data) return null;
 
-  if (!draft) return null;
-
+  const saved = data.slots;
+  const smartThings = data.smartThings;
+  const draft = edit?.base === data ? edit.slots : toDraft(saved);
+  const busy = save.isPending;
   const dirty = snapshot(draft) !== snapshot(toDraft(saved));
+  const loadError = devices.isError && !signedOut && devices.errorUpdatedAt !== dismissedErrorAt ? devices.error.message : null;
+  const shown: Feedback = feedback ?? (loadError ? { message: loadError, success: false } : null);
+
+  const clearFeedback = () => {
+    setFeedback(null);
+    setDismissedErrorAt(devices.errorUpdatedAt);
+  };
 
   const change = (next: DraftSlot[]) => {
-    setFeedback(null);
-    setDraft(numberByPosition(next));
+    clearFeedback();
+    setEdit({ base: data, slots: numberByPosition(next) });
   };
 
   const update = (key: string, fields: Partial<DraftSlot>) =>
@@ -95,27 +113,9 @@ export function DevicesPanel({ reload, onSaved, onSignedOut }: DevicesPanelProps
   const add = (area: AreaName, kind: MachineKind) =>
     change([...draft, { id: null, area, kind, name: "", deviceId: null, maintenance: false, key: `new-${nextKey++}` }]);
 
-  const save = async () => {
-    setBusy(true);
-
-    const result = await adminApi.saveDevices({ slots: draft.map(toRequest) });
-
-    setBusy(false);
-
-    if (result.ok) {
-      apply(result.data);
-      setFeedback({ message: "저장했어요", success: true });
-      onSaved();
-    } else if (result.error.code === "NOT_ADMIN") {
-      onSignedOut();
-    } else {
-      setFeedback({ message: result.error.message, success: false });
-    }
-  };
-
   const revert = () => {
-    setFeedback(null);
-    setDraft(toDraft(saved));
+    clearFeedback();
+    setEdit(null);
   };
 
   return (
@@ -169,13 +169,13 @@ export function DevicesPanel({ reload, onSaved, onSignedOut }: DevicesPanelProps
       ))}
 
       <div className="device-actions">
-        <p className={`feedback${feedback?.success ? " success" : ""}`} role="status" aria-live="polite">
-          {feedback?.message ?? (dirty ? "저장하지 않은 변경이 있어요" : "")}
+        <p className={`feedback${shown?.success ? " success" : ""}`} role="status" aria-live="polite">
+          {shown?.message ?? (dirty ? "저장하지 않은 변경이 있어요" : "")}
         </p>
         <button type="button" className="text-button" disabled={!dirty || busy} onClick={revert}>
           되돌리기
         </button>
-        <button type="button" className="primary" disabled={!dirty || busy} onClick={() => void save()}>
+        <button type="button" className="primary" disabled={!dirty || busy} onClick={() => save.mutate(draft)}>
           {busy ? "저장 중…" : "저장"}
         </button>
       </div>

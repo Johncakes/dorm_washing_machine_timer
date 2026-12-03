@@ -1,10 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { laundryApi } from "@/lib/laundry/api-client";
+import { useQuery } from "@tanstack/react-query";
 import { defaultLayout } from "@/lib/laundry/machines";
-import { POLL_INTERVAL_MS, type LayoutSlot, type LiveMachineState } from "@/lib/laundry/types";
-import { usePageVisible } from "./usePageVisible";
+import { liveQuery } from "@/lib/laundry/queries";
+import type { LayoutSlot, LiveMachineState } from "@/lib/laundry/types";
 
 interface LiveBoard {
   /** The server has a fresh reading. */
@@ -22,35 +21,15 @@ const INITIAL: LiveBoard = { live: false, layout: defaultLayout(), machines: [],
 
 /**
  * Reads the server poller's latest reading every poll interval while the tab is
- * visible. Anyone can read it; there is nothing to connect in the browser.
+ * visible (see `liveQuery`). Anyone can read it; there is nothing to connect in the browser.
  */
 export function useLiveBoard(): LiveBoard {
-  const [board, setBoard] = useState<LiveBoard>(INITIAL);
-  const visible = usePageVisible();
+  const { data, isError, isPending } = useQuery(liveQuery());
 
-  useEffect(() => {
-    if (!visible) return;
+  if (isPending) return INITIAL;
 
-    let cancelled = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
+  // A failed request is shown as Offline with no readings, never as stale data. The machine list stays as it was.
+  if (isError) return { ...INITIAL, layout: data?.layout ?? INITIAL.layout, loading: false };
 
-    const poll = async () => {
-      const result = await laundryApi.live();
-
-      if (cancelled) return;
-
-      // A failed request is shown as Offline with no readings, never as stale data. The machine list stays as it was.
-      setBoard((previous) => (result.ok ? { ...result.data, loading: false } : { ...INITIAL, layout: previous.layout, loading: false }));
-      timer = setTimeout(poll, POLL_INTERVAL_MS);
-    };
-
-    void poll();
-
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [visible]);
-
-  return board;
+  return { ...data, loading: false };
 }

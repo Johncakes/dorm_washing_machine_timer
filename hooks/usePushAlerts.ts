@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useSyncExternalStore } from "react";
 import { pushApi } from "@/lib/laundry/api-client";
 import { machineKey, pushSupport, type PushSupport, toKeyBytes } from "@/lib/laundry/push";
+import { ApiRequestError, pushConfigQuery, queryKeys, unwrap } from "@/lib/laundry/queries";
 import type { PushMachine, PushSubscriptionJson } from "@/lib/laundry/types";
-import { usePageVisible } from "./usePageVisible";
 
 export interface PushAlerts {
   support: PushSupport;
@@ -19,6 +20,13 @@ export interface PushAlerts {
 }
 
 const SW_PATH = "/sw.js";
+
+const NONE: ReadonlySet<string> = new Set();
+
+/** A failure whose message is shown as it is. */
+class AlertError extends Error {}
+
+const GENERIC_ERROR = "알림을 설정하지 못했어요. 잠시 후 다시 시도해 주세요.";
 
 async function registration(): Promise<ServiceWorkerRegistration> {
   await navigator.serviceWorker.register(SW_PATH, { scope: "/", updateViaCache: "none" });
@@ -41,112 +49,90 @@ function subscriptionJson(subscription: PushSubscription): PushSubscriptionJson 
   return json.endpoint && p256dh && auth ? { endpoint: json.endpoint, keys: { p256dh, auth } } : null;
 }
 
+/** The machines this browser is waiting on, or none without a push subscription. */
+async function waitingMachines(): Promise<PushMachine[]> {
+  const subscription = await currentSubscription().catch(() => null);
+
+  if (!subscription) return [];
+
+  const state = await unwrap(pushApi.send({ action: "list", endpoint: subscription.endpoint }));
+
+  return state.waiting;
+}
+
+/** Cancels the notification for `machine`, or asks for one; returns the machines this browser now waits on. */
+async function toggleAlert(machine: PushMachine, waiting: ReadonlySet<string>): Promise<PushMachine[]> {
+  const existing = await currentSubscription().catch(() => null);
+
+  if (waiting.has(machineKey(machine)) && existing)
+    return (await unwrap(pushApi.send({ action: "cancel", endpoint: existing.endpoint, machine }))).waiting;
+
+  if ((await Notification.requestPermission()) !== "granted")
+    throw new AlertError("알림이 꺼져 있어요. 브라우저 설정에서 이 사이트의 알림을 허용해 주세요.");
+
+  const config = await pushApi.config();
+
+  if (!config.ok || !config.data.publicKey) throw new AlertError("이 서버에는 알림이 설정되지 않았어요.");
+
+  const reg = await registration();
+
+  const subscription =
+    (await reg.pushManager.getSubscription()) ??
+    (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: toKeyBytes(config.data.publicKey) }));
+
+  const json = subscriptionJson(subscription);
+
+  if (!json) throw new AlertError("이 브라우저의 알림 정보를 읽지 못했어요.");
+
+  return (await unwrap(pushApi.send({ action: "subscribe", subscription: json, machine }))).waiting;
+}
+
+const subscribeNever = () => () => {};
+
+const toKeys = (machines: readonly PushMachine[]): ReadonlySet<string> => new Set(machines.map(machineKey));
+
 /**
  * Per-machine "끝나면 알림" for this browser. Subscribing registers the service
  * worker, asks for notification permission and hands the push subscription to
  * the server, which sends one notification when that machine finishes.
  */
 export function usePushAlerts(): PushAlerts {
-  const [support, setSupport] = useState<PushSupport>("checking");
-  const [waiting, setWaiting] = useState<ReadonlySet<string>>(new Set());
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const visible = usePageVisible();
+  const queryClient = useQueryClient();
+  // What the browser itself offers; "checking" while rendering on the server and hydrating.
+  const local = useSyncExternalStore<PushSupport>(subscribeNever, pushSupport, () => "checking");
+  const config = useQuery({ ...pushConfigQuery(), enabled: local === "supported" });
+  const serverOn = config.isSuccess && config.data.publicKey !== null;
 
-  const apply = (machines: readonly PushMachine[]) => setWaiting(new Set(machines.map(machineKey)));
+  let support: PushSupport = local;
+
+  if (local === "supported") support = config.isPending ? "checking" : serverOn ? "supported" : "server-off";
 
   // Which machines this browser is still waiting on; refreshed when the tab comes back, since a notification may have gone out meanwhile.
-  useEffect(() => {
-    if (!visible) return;
+  const list = useQuery({
+    queryKey: queryKeys.pushWaiting,
+    queryFn: waitingMachines,
+    enabled: support === "supported",
+    refetchOnWindowFocus: "always",
+    select: toKeys,
+  });
 
-    let cancelled = false;
+  const waiting = list.data ?? NONE;
 
-    void (async () => {
-      const local = pushSupport();
+  const mutation = useMutation({
+    mutationFn: (machine: PushMachine) => toggleAlert(machine, waiting),
+    onSuccess: (machines) => queryClient.setQueryData(queryKeys.pushWaiting, machines),
+  });
 
-      if (local !== "supported") {
-        if (!cancelled) setSupport(local);
+  const { mutateAsync } = mutation;
+  const toggle = useCallback((machine: PushMachine) => mutateAsync(machine).then(noop, noop), [mutateAsync]);
 
-        return;
-      }
+  const error = mutation.error
+    ? mutation.error instanceof AlertError || mutation.error instanceof ApiRequestError
+      ? mutation.error.message
+      : GENERIC_ERROR
+    : null;
 
-      const config = await pushApi.config();
-
-      if (cancelled) return;
-
-      setSupport(config.ok && config.data.publicKey ? "supported" : "server-off");
-
-      const subscription = config.ok && config.data.publicKey ? await currentSubscription().catch(() => null) : null;
-
-      if (!subscription || cancelled) return;
-
-      const result = await pushApi.send({ action: "list", endpoint: subscription.endpoint });
-
-      if (!cancelled && result.ok) apply(result.data.waiting);
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [visible]);
-
-  const toggle = useCallback(
-    async (machine: PushMachine) => {
-      setBusy(true);
-      setError(null);
-
-      try {
-        const existing = await currentSubscription().catch(() => null);
-
-        if (waiting.has(machineKey(machine)) && existing) {
-          const result = await pushApi.send({ action: "cancel", endpoint: existing.endpoint, machine });
-
-          if (result.ok) apply(result.data.waiting);
-          else setError(result.error.message);
-
-          return;
-        }
-
-        if ((await Notification.requestPermission()) !== "granted") {
-          setError("알림이 꺼져 있어요. 브라우저 설정에서 이 사이트의 알림을 허용해 주세요.");
-
-          return;
-        }
-
-        const config = await pushApi.config();
-
-        if (!config.ok || !config.data.publicKey) {
-          setError("이 서버에는 알림이 설정되지 않았어요.");
-
-          return;
-        }
-
-        const reg = await registration();
-
-        const subscription =
-          (await reg.pushManager.getSubscription()) ??
-          (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: toKeyBytes(config.data.publicKey) }));
-
-        const json = subscriptionJson(subscription);
-
-        if (!json) {
-          setError("이 브라우저의 알림 정보를 읽지 못했어요.");
-
-          return;
-        }
-
-        const result = await pushApi.send({ action: "subscribe", subscription: json, machine });
-
-        if (result.ok) apply(result.data.waiting);
-        else setError(result.error.message);
-      } catch {
-        setError("알림을 설정하지 못했어요. 잠시 후 다시 시도해 주세요.");
-      } finally {
-        setBusy(false);
-      }
-    },
-    [waiting],
-  );
-
-  return { support, waiting, busy, error, toggle };
+  return { support, waiting, busy: mutation.isPending, error, toggle };
 }
+
+function noop() {}

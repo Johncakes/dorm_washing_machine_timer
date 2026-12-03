@@ -1,18 +1,33 @@
 "use client";
 
+import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { adminApi } from "@/lib/laundry/api-client";
+import { unwrap } from "@/lib/laundry/queries";
 
 interface LoginFormProps {
   onSignedIn: () => void;
 }
 
+interface Credentials {
+  user: string;
+  password: string;
+}
+
 /** Admin sign-in. The password field is uncontrolled and cleared after each try. */
 export function LoginForm({ onSignedIn }: LoginFormProps) {
+  // Kept until the next answer, so the last failure stays on screen while signing in again.
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
 
-  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+  const login = useMutation({
+    mutationFn: ({ user, password }: Credentials) => unwrap(adminApi.login(user, password)),
+    onSuccess: onSignedIn,
+    onError: (failure) => setError(failure.message),
+  });
+
+  const busy = login.isPending;
+
+  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = event.currentTarget;
     const data = new FormData(form);
@@ -20,12 +35,7 @@ export function LoginForm({ onSignedIn }: LoginFormProps) {
     const password = String(data.get("password") ?? "");
     form.reset();
 
-    setBusy(true);
-    const result = await adminApi.login(user, password);
-    setBusy(false);
-
-    if (result.ok) onSignedIn();
-    else setError(result.error.message);
+    login.mutate({ user, password });
   };
 
   return (
