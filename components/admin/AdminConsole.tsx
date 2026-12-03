@@ -14,7 +14,7 @@ interface AdminConsoleProps {
   onSignedOut: () => void;
 }
 
-/** The signed-in admin view: the poller's token, then the machine list. */
+/** The signed-in admin view: the SmartThings accounts, then the machine list. */
 export function AdminConsole({ onSignedOut }: AdminConsoleProps) {
   const [poller, setPoller] = useState<PollerStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -62,7 +62,7 @@ export function AdminConsole({ onSignedOut }: AdminConsoleProps) {
           {error}
         </p>
       )}
-      {poller && <TokenPanel poller={poller} onConnected={() => setReload((n) => n + 1)} />}
+      {poller && <TokenPanel poller={poller} onChanged={() => setReload((n) => n + 1)} />}
       <DevicesPanel reload={reload} onSaved={() => setReload((n) => n + 1)} onSignedOut={onSignedOut} />
       <button type="button" className="text-button sign-out" onClick={signOut}>
         로그아웃

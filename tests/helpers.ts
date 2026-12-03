@@ -84,7 +84,7 @@ export function apiRequest(
     origin = ORIGIN,
     base = ORIGIN,
   }: {
-    method?: "GET" | "POST" | "PUT";
+    method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
     body?: unknown;
     cookie?: string;
     origin?: string;

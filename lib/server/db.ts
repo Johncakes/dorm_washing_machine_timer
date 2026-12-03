@@ -13,11 +13,13 @@ import { z } from "zod";
  * - `outages` records stretches with no data (no token, Samsung errors, server down),
  *   so the log can say "no data from X to Y" instead of leaving a silent gap.
  * - `machines` maps Samsung device IDs to the number shown on the dashboard.
- * - `meta` holds small server values: the encrypted token and the last good poll time.
+ * - `meta` holds small server values, such as the last good poll time.
  * - `push_subscriptions` lists browsers waiting for one notification when a machine
  *   finishes. A row is removed once its notification goes out.
  * - `slots` is the admin-edited machine list: each dashboard machine with its area,
  *   name, order, maintenance flag and the SmartThings device it reads.
+ * - `accounts` lists the SmartThings accounts the server reads with: a name, the
+ *   encrypted token (null once it expired), and the machines it found.
  */
 const MIGRATIONS = [
   `
@@ -89,6 +91,25 @@ const MIGRATIONS = [
     maintenance INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (kind, id)
   ) WITHOUT ROWID;
+  `,
+  // One row per SmartThings account. The single token kept in meta before becomes account 1.
+  `
+  CREATE TABLE accounts (
+    id            INTEGER PRIMARY KEY,
+    name          TEXT NOT NULL,
+    token         TEXT,
+    token_set_at  TEXT,
+    machines      TEXT NOT NULL DEFAULT '[]'
+  );
+
+  INSERT INTO accounts (id, name, token, token_set_at, machines)
+  SELECT 1, '계정 1',
+         (SELECT value FROM meta WHERE key = 'token'),
+         (SELECT value FROM meta WHERE key = 'token_set_at'),
+         COALESCE((SELECT value FROM meta WHERE key = 'smartthings'), (SELECT value FROM meta WHERE key = 'devices'), '[]')
+  WHERE EXISTS (SELECT 1 FROM meta WHERE key IN ('token', 'smartthings', 'devices'));
+
+  DELETE FROM meta WHERE key IN ('token', 'token_set_at', 'smartthings', 'devices');
   `,
 ];
 

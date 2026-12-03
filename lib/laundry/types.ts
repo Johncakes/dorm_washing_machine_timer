@@ -1,10 +1,14 @@
 /** Types shared by the API routes and the dashboard UI. API types are derived from `schemas.ts`. */
 import type { z } from "zod";
 import type {
+  AccountRemoveSchema,
+  AccountRenameSchema,
+  AccountStatusSchema,
   AdminDevicesRequestSchema,
   AdminDevicesResponseSchema,
   AdminSlotSchema,
   LayoutSlotSchema,
+  ListedMachineSchema,
   SmartThingsMachineSchema,
   AdminSessionResponseSchema,
   ApiErrorSchema,
@@ -78,6 +82,12 @@ export type AdminSessionResponse = z.infer<typeof AdminSessionResponseSchema>;
 
 export type TokenRequest = z.infer<typeof TokenRequestSchema>;
 
+export type AccountRename = z.infer<typeof AccountRenameSchema>;
+
+export type AccountRemove = z.infer<typeof AccountRemoveSchema>;
+
+export type AccountStatus = z.infer<typeof AccountStatusSchema>;
+
 export type CycleEvent = z.infer<typeof CycleEventSchema>;
 
 export type Cycle = z.infer<typeof CycleSchema>;
@@ -91,6 +101,8 @@ export type LayoutSlot = z.infer<typeof LayoutSlotSchema>;
 export type AdminSlot = z.infer<typeof AdminSlotSchema>;
 
 export type SmartThingsMachine = z.infer<typeof SmartThingsMachineSchema>;
+
+export type ListedMachine = z.infer<typeof ListedMachineSchema>;
 
 export type AdminDevicesResponse = z.infer<typeof AdminDevicesResponseSchema>;
 

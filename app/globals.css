@@ -920,6 +920,65 @@ svg {
   font-variant-numeric: tabular-nums;
 }
 
+/* SmartThings accounts in the admin page, one card each. */
+.accounts {
+  display: grid;
+  gap: 12px;
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+}
+
+.account,
+.add-account {
+  padding: 16px;
+  border-radius: 16px;
+  background: var(--bg);
+}
+
+.account h3,
+.add-account h3 {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.account-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.account .notice {
+  margin-bottom: 12px;
+  text-align: left;
+}
+
+.account .connect-form input,
+.add-account input {
+  background: var(--surface);
+}
+
+.account-actions {
+  display: flex;
+  gap: 16px;
+  margin-top: 10px;
+  font-size: 13px;
+}
+
+.add-account {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.add-account > input {
+  padding: 12px 14px;
+  border: 0;
+  border-radius: 12px;
+}
+
 .panel .feedback:empty {
   min-height: 0;
   margin: 6px 0;

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { adminApi } from "@/lib/laundry/api-client";
 import { KIND_LABELS } from "@/lib/laundry/format";
 import { AREAS, type AreaName, MAX_SLOTS_PER_ROW, ROW_KINDS, linkDevice, numberByPosition, rowSlots } from "@/lib/laundry/machines";
-import type { AdminDevicesResponse, AdminSlot, MachineKind, SmartThingsMachine } from "@/lib/laundry/types";
+import type { AdminDevicesResponse, AdminSlot, ListedMachine, MachineKind } from "@/lib/laundry/types";
 
 /** A slot being edited. New ones have no id until saved; `key` keeps React rows stable. */
 type DraftSlot = Omit<AdminSlot, "id"> & { id: number | null; key: string };
@@ -42,7 +42,7 @@ interface DevicesPanelProps {
 export function DevicesPanel({ reload, onSaved, onSignedOut }: DevicesPanelProps) {
   const [draft, setDraft] = useState<DraftSlot[] | null>(null);
   const [saved, setSaved] = useState<AdminSlot[]>([]);
-  const [smartThings, setSmartThings] = useState<SmartThingsMachine[]>([]);
+  const [smartThings, setSmartThings] = useState<ListedMachine[]>([]);
   const [feedback, setFeedback] = useState<{ message: string; success: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -185,7 +185,7 @@ export function DevicesPanel({ reload, onSaved, onSignedOut }: DevicesPanelProps
 
 interface DeviceRowProps {
   slot: DraftSlot;
-  smartThings: readonly SmartThingsMachine[];
+  smartThings: readonly ListedMachine[];
   draft: readonly DraftSlot[];
   onLink: (deviceId: string | null) => void;
   onMaintenance: (maintenance: boolean) => void;
@@ -204,6 +204,8 @@ function DeviceRow({ slot, smartThings, draft, onLink, onMaintenance, onRemove }
     );
 
   const listed = slot.deviceId === null || options.some((machine) => machine.deviceId === slot.deviceId);
+  // With more than one account, each machine says which account(s) list it.
+  const showAccounts = new Set(smartThings.flatMap((machine) => machine.accounts)).size > 1;
   const linkId = `device-link-${slot.key}`;
 
   /** Where else a SmartThings machine is linked in the draft, if anywhere. */
@@ -222,13 +224,14 @@ function DeviceRow({ slot, smartThings, draft, onLink, onMaintenance, onRemove }
       </label>
       <select id={linkId} className="device-link" value={slot.deviceId ?? ""} onChange={(event) => onLink(event.target.value || null)}>
         <option value="">연결 안 함</option>
-        {!listed && slot.deviceId && <option value={slot.deviceId}>지금 토큰에 없는 기기</option>}
+        {!listed && slot.deviceId && <option value={slot.deviceId}>지금 어느 계정에도 없는 기기</option>}
         {options.map((machine) => {
           const elsewhere = linkedElsewhere(machine.deviceId);
 
           return (
             <option key={machine.deviceId} value={machine.deviceId}>
               {machine.label ?? `이름 없는 기기 (${machine.deviceId.slice(0, 4)})`}
+              {showAccounts ? ` · ${machine.accounts.join(", ")}` : ""}
               {elsewhere ? ` (지금 ${elsewhere})` : ""}
             </option>
           );
