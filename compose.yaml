@@ -15,10 +15,12 @@ services:
 
   caddy:
     image: caddy:2
+    # BIND_IP limits Caddy to one address, so it can share port 443 with another listener
+    # on the same machine, such as `tailscale serve` on the Tailscale address.
     ports:
-      - "80:80"
-      - "443:443"
-      - "443:443/udp"
+      - "${BIND_IP:-0.0.0.0}:80:80"
+      - "${BIND_IP:-0.0.0.0}:443:443"
+      - "${BIND_IP:-0.0.0.0}:443:443/udp"
     environment:
       SITE_HOST: ${SITE_HOST}
     volumes:
