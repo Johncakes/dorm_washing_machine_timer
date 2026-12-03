@@ -18,6 +18,8 @@ export interface UsageEvents {
   /** iPhone Safari: the alert toggle showed the add-to-home-screen guide. */
   "install-guide": Record<never, never>;
   settings: { setting: "theme" | "clock"; value: string };
+  /** The 피드백 link in the header opened the feedback form. */
+  "feedback-open": Record<never, never>;
 }
 
 export type UsageEvent = keyof UsageEvents;
