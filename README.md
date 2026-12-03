@@ -81,7 +81,7 @@ npm run gen-vapid >> .env.local   # VAPID 키 한 쌍 생성 (최초 1회)
 
 1. **검사**: lint, 서식, 타입 검사, 테스트. 하나라도 실패하면 배포하지 않습니다.
 2. **빌드**: GitHub의 ARM 러너에서 이미지를 만들어 `ghcr.io/johncakes/dorm_washing_machine_timer:<커밋>`으로 올립니다. 서버는 빌드하지 않습니다.
-3. **배포**: 배포 전용 SSH 키로 서버에 접속합니다. 이 키는 `tools/server-deploy.sh`만 실행할 수 있습니다. 스크립트가 해당 커밋을 checkout하고 이미지를 받아 다시 시작한 뒤, 앱이 응답하는지 확인합니다.
+3. **배포**: 배포 전용 SSH 키로 서버에 접속합니다. 이 키는 `tools/server-deploy.sh`만 실행할 수 있습니다. 스크립트가 해당 커밋을 checkout하고 이미지를 받아 다시 시작한 뒤, 앱이 응답하는지 확인합니다. 앱은 이미지 안에 있으므로 서버의 checkout에는 `compose.yaml`, `Caddyfile`, `tools/server-deploy.sh`만 남깁니다(sparse checkout).
 
 필요한 저장소 설정:
 
@@ -103,7 +103,7 @@ ghcr.io 패키지는 서버가 로그인 없이 받을 수 있도록 공개(Publ
 
 ### 직접 배포·되돌리기
 
-- GitHub Actions를 쓸 수 없을 때: `tools/deploy.sh [커밋]`. 서버에서 직접 빌드하므로 몇 분 걸리고 CPU를 많이 씁니다. 커밋은 GitHub에 올라가 있어야 합니다.
+- GitHub Actions를 쓸 수 없을 때: `tools/deploy.sh [커밋]`. 서버에서 직접 빌드하므로 몇 분 걸리고 CPU를 많이 씁니다. 서버에는 소스가 없어 Docker가 GitHub에서 해당 커밋을 받아 빌드하므로, 커밋은 GitHub에 올라가 있어야 합니다.
 - 이전 버전으로 되돌리기: `ssh oci /srv/laundry/tools/server-deploy.sh <이전 커밋 전체 해시>`. 서버는 최근 이미지 5개를 보관하고, 없으면 ghcr.io에서 다시 받습니다.
 - 이 컴퓨터의 사용 기록을 서버로 옮기기: `tools/import-db.sh`. 서버의 기존 DB는 볼륨 안에 `laundry.db.before-import-<시각>`으로 남습니다. 토큰과 알림 신청은 옮기지 않으므로, 옮긴 뒤 `/admin`에서 토큰을 다시 연결합니다.
 

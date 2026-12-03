@@ -1,12 +1,14 @@
 "use client";
 
+import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { useNow } from "@/hooks/useNow";
 import { adminApi } from "@/lib/laundry/api-client";
 import { tokenWarning } from "@/lib/laundry/format";
 import { dateTime } from "@/lib/laundry/log-format";
+import { unwrap } from "@/lib/laundry/queries";
 import { MAX_ACCOUNTS, MAX_ACCOUNT_NAME_LENGTH } from "@/lib/laundry/schemas";
-import type { AccountStatus, PollerStatus } from "@/lib/laundry/types";
+import type { AccountStatus, PollerStatus, TokenRequest } from "@/lib/laundry/types";
 
 const TOKEN_PAGE = "https://account.smartthings.com/tokens";
 
@@ -67,21 +69,42 @@ function takeToken(form: HTMLFormElement): string {
   return token;
 }
 
+/** A change to one account; each resolves to the message shown when it worked. */
+type AccountAction = { action: "renew"; token: string } | { action: "rename"; name: string } | { action: "remove" };
+
+async function runAccountAction(accountId: number, change: AccountAction): Promise<string> {
+  switch (change.action) {
+    case "renew":
+      await unwrap(adminApi.connectToken({ token: change.token, accountId }));
+
+      return "새 토큰을 연결했어요";
+    case "rename":
+      await unwrap(adminApi.renameAccount({ accountId, name: change.name.slice(0, MAX_ACCOUNT_NAME_LENGTH) }));
+
+      return "이름을 바꿨어요";
+    case "remove":
+      await unwrap(adminApi.removeAccount({ accountId }));
+
+      return "";
+  }
+}
+
 function AccountItem({ account, onChanged }: { account: AccountStatus; onChanged: () => void }) {
   const now = useNow(30_000);
   const [feedback, setFeedback] = useState<Feedback>(null);
-  const [busy, setBusy] = useState(false);
   const warning = account.state === "expired" ? "토큰이 만료됐어요. 새 토큰을 연결해 주세요." : tokenWarning(account.tokenExpiresBy, now);
   const inputId = `account-token-${account.id}`;
 
-  const run = async (work: () => Promise<{ ok: boolean; message: string }>) => {
-    setBusy(true);
-    const result = await work();
-    setBusy(false);
-    setFeedback({ message: result.message, success: result.ok });
+  const mutation = useMutation({
+    mutationFn: (change: AccountAction) => runAccountAction(account.id, change),
+    onSuccess: (message) => {
+      setFeedback({ message, success: true });
+      onChanged();
+    },
+    onError: (error) => setFeedback({ message: error.message, success: false }),
+  });
 
-    if (result.ok) onChanged();
-  };
+  const busy = mutation.isPending;
 
   const renew = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -89,11 +112,7 @@ function AccountItem({ account, onChanged }: { account: AccountStatus; onChanged
 
     if (!token) return;
 
-    void run(async () => {
-      const result = await adminApi.connectToken({ token, accountId: account.id });
-
-      return result.ok ? { ok: true, message: "새 토큰을 연결했어요" } : { ok: false, message: result.error.message };
-    });
+    mutation.mutate({ action: "renew", token });
   };
 
   const rename = () => {
@@ -101,21 +120,13 @@ function AccountItem({ account, onChanged }: { account: AccountStatus; onChanged
 
     if (!name || name === account.name) return;
 
-    void run(async () => {
-      const result = await adminApi.renameAccount({ accountId: account.id, name: name.slice(0, MAX_ACCOUNT_NAME_LENGTH) });
-
-      return result.ok ? { ok: true, message: "이름을 바꿨어요" } : { ok: false, message: result.error.message };
-    });
+    mutation.mutate({ action: "rename", name });
   };
 
   const remove = () => {
     if (!window.confirm(`${account.name} 계정을 삭제할까요? 이 계정으로만 읽던 기기는 연결이 끊겨요.`)) return;
 
-    void run(async () => {
-      const result = await adminApi.removeAccount({ accountId: account.id });
-
-      return result.ok ? { ok: true, message: "" } : { ok: false, message: result.error.message };
-    });
+    mutation.mutate({ action: "remove" });
   };
 
   return (
@@ -189,9 +200,19 @@ function AccountItem({ account, onChanged }: { account: AccountStatus; onChanged
 
 function AddAccount({ nextNumber, onChanged }: { nextNumber: number; onChanged: () => void }) {
   const [feedback, setFeedback] = useState<Feedback>(null);
-  const [busy, setBusy] = useState(false);
 
-  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+  const add = useMutation({
+    mutationFn: (request: TokenRequest) => unwrap(adminApi.connectToken(request)),
+    onSuccess: () => {
+      setFeedback({ message: "계정을 추가했어요", success: true });
+      onChanged();
+    },
+    onError: (error) => setFeedback({ message: error.message, success: false }),
+  });
+
+  const busy = add.isPending;
+
+  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = event.currentTarget;
     const name = String(new FormData(form).get("name") ?? "").trim();
@@ -199,16 +220,7 @@ function AddAccount({ nextNumber, onChanged }: { nextNumber: number; onChanged: 
 
     if (!token) return;
 
-    setBusy(true);
-    const result = await adminApi.connectToken({ token, ...(name && { name: name.slice(0, MAX_ACCOUNT_NAME_LENGTH) }) });
-    setBusy(false);
-
-    if (result.ok) {
-      setFeedback({ message: "계정을 추가했어요", success: true });
-      onChanged();
-    } else {
-      setFeedback({ message: result.error.message, success: false });
-    }
+    add.mutate({ token, ...(name && { name: name.slice(0, MAX_ACCOUNT_NAME_LENGTH) }) });
   };
 
   return (

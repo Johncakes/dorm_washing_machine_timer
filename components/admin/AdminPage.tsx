@@ -1,8 +1,10 @@
 "use client";
 
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
-import { adminApi } from "@/lib/laundry/api-client";
+import { useCallback } from "react";
+import { adminSessionQuery, queryKeys } from "@/lib/laundry/queries";
+import type { AdminSessionResponse } from "@/lib/laundry/types";
 import { Brand } from "../Brand";
 import { useHourCycle } from "@/hooks/useHourCycle";
 import { BackIcon } from "../icons";
@@ -10,27 +12,29 @@ import { SettingsButton } from "../Settings";
 import { AdminConsole } from "./AdminConsole";
 import { LoginForm } from "./LoginForm";
 
-type View = "checking" | "signedOut" | "signedIn";
-
 /** /admin: the sign-in form, or the console once signed in. */
 export function AdminPage() {
-  const [view, setView] = useState<View>("checking");
+  const queryClient = useQueryClient();
+  const session = useQuery(adminSessionQuery());
   // Re-render every time on the page when 12/24-hour is switched.
   useHourCycle();
-  // Stable, so the console's refresh effect doesn't restart on every render.
-  const signedOut = useCallback(() => setView("signedOut"), []);
 
-  useEffect(() => {
-    let cancelled = false;
+  const setAdmin = useCallback(
+    (admin: boolean) => {
+      queryClient.setQueryData<AdminSessionResponse>(queryKeys.adminSession, { admin });
 
-    void adminApi.session().then((result) => {
-      if (!cancelled) setView(result.ok && result.data.admin ? "signedIn" : "signedOut");
-    });
+      // Nothing an admin saw stays cached after signing out.
+      if (!admin) {
+        queryClient.removeQueries({ queryKey: queryKeys.adminStatus });
+        queryClient.removeQueries({ queryKey: queryKeys.adminDevices });
+      }
+    },
+    [queryClient],
+  );
 
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  // Stable, so the console's queries don't restart on every render.
+  const signedOut = useCallback(() => setAdmin(false), [setAdmin]);
+  const view = session.isPending ? "checking" : session.data?.admin ? "signedIn" : "signedOut";
 
   return (
     <main className="admin">
@@ -46,7 +50,7 @@ export function AdminPage() {
         대시보드
       </Link>
 
-      {view === "signedOut" && <LoginForm onSignedIn={() => setView("signedIn")} />}
+      {view === "signedOut" && <LoginForm onSignedIn={() => setAdmin(true)} />}
       {view === "signedIn" && <AdminConsole onSignedOut={signedOut} />}
     </main>
   );

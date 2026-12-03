@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { InstallGuide } from "./InstallGuide";
 import type { PushAlerts } from "@/hooks/usePushAlerts";
-import { laundryApi } from "@/lib/laundry/api-client";
 import { alertOffer, machineKey } from "@/lib/laundry/push";
+import { historyQuery } from "@/lib/laundry/queries";
 import {
   KIND_LABELS,
   MAINTENANCE_LABEL,
@@ -30,46 +31,29 @@ interface MachineDetailProps {
   onClose: () => void;
 }
 
-type History = { state: "loading" } | { state: "ready"; cycles: Cycle[] } | { state: "error" };
-
 /**
  * A machine's details: how many minutes are left and when it ends, when the
  * current use started and what it has done so far, and the use before it.
  */
 export function MachineDetail({ machine, kind, alerts, onClose }: MachineDetailProps) {
-  const [history, setHistory] = useState<History>({ state: "loading" });
   const open = machine !== null;
   const id = machine?.id ?? 0;
   const status = machine?.status ?? "unknown";
 
   // Fetch the machine's uses when it opens, and again when its state changes (say, it finishes).
-  useEffect(() => {
-    if (!open) return;
+  // Meanwhile the same machine keeps showing the uses it had; another machine shows "loading".
+  const history = useQuery({
+    ...historyQuery(kind, id, status),
+    enabled: open,
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[2] === kind && previousQuery.queryKey[3] === id ? previous : undefined,
+  });
 
-    let cancelled = false;
-
-    void laundryApi.history(kind, id).then((result) => {
-      if (!cancelled) setHistory(result.ok ? { state: "ready", cycles: result.data.cycles } : { state: "error" });
-    });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [open, kind, id, status]);
-
-  const uses = history.state === "ready" ? splitUses(status, history.cycles) : { current: null, previous: [] };
+  const uses = history.isSuccess ? splitUses(status, history.data.cycles) : { current: null, previous: [] };
   const tone = machine ? statusTone(machine) : null;
 
   return (
-    <Modal
-      open={open}
-      onClose={() => {
-        setHistory({ state: "loading" });
-        onClose();
-      }}
-      id="machine-detail"
-      labelledBy="machine-detail-title"
-    >
+    <Modal open={open} onClose={onClose} id="machine-detail" labelledBy="machine-detail-title">
       {machine && (
         <div className="detail">
           <div className="dialog-head">
@@ -93,10 +77,10 @@ export function MachineDetail({ machine, kind, alerts, onClose }: MachineDetailP
 
           <NowSection machine={machine} kind={kind} current={uses.current} alerts={alerts} />
 
-          {history.state === "loading" && <p className="detail-note">기록을 불러오는 중…</p>}
-          {history.state === "error" && <p className="detail-note">기록을 불러오지 못했어요.</p>}
+          {history.isPending && <p className="detail-note">기록을 불러오는 중…</p>}
+          {history.isError && <p className="detail-note">기록을 불러오지 못했어요.</p>}
 
-          {history.state === "ready" && (
+          {history.isSuccess && (
             <section className="detail-section" aria-labelledby="detail-previous">
               <h3 id="detail-previous">이전 사용</h3>
               {uses.previous.length > 0 ? (
