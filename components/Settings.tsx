@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useSyncExternalStore } from "react";
+import { track } from "@/lib/laundry/analytics";
 import { setHourCycle } from "@/lib/laundry/clock";
 import { currentTheme, setTheme, subscribeTheme } from "@/lib/laundry/theme";
 import { useHourCycle } from "@/hooks/useHourCycle";
@@ -66,8 +67,24 @@ export function SettingsButton() {
           </button>
         </div>
         <div className="settings">
-          <Choice label="화면" value={theme} options={THEME_OPTIONS} onChange={setTheme} />
-          <Choice label="시간 표시" value={cycle} options={CLOCK_OPTIONS} onChange={setHourCycle} />
+          <Choice
+            label="화면"
+            value={theme}
+            options={THEME_OPTIONS}
+            onChange={(value) => {
+              setTheme(value);
+              track("settings", { setting: "theme", value });
+            }}
+          />
+          <Choice
+            label="시간 표시"
+            value={cycle}
+            options={CLOCK_OPTIONS}
+            onChange={(value) => {
+              setHourCycle(value);
+              track("settings", { setting: "clock", value });
+            }}
+          />
         </div>
       </Modal>
     </>

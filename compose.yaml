@@ -9,6 +9,7 @@ services:
       context: ${BUILD_CONTEXT:-.}
       args:
         LAUNDRY_PUBLIC_URL: https://${SITE_HOST:?set SITE_HOST in .env}
+        UMAMI_WEBSITE_ID: ${UMAMI_WEBSITE_ID:-}
     env_file: .env
     environment:
       LAUNDRY_ALLOWED_HOSTS: ${SITE_HOST}

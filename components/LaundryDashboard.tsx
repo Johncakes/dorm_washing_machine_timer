@@ -5,6 +5,8 @@ import { useState } from "react";
 import { useLiveBoard } from "@/hooks/useLiveBoard";
 import { usePushAlerts } from "@/hooks/usePushAlerts";
 import { useNow } from "@/hooks/useNow";
+import { useOpenEvents } from "@/hooks/useOpenEvents";
+import { track } from "@/lib/laundry/analytics";
 import { KIND_LABELS, tokenWarning } from "@/lib/laundry/format";
 import { cardBell, machineKey } from "@/lib/laundry/push";
 import { AREAS, MACHINES_PER_KIND, ROW_KINDS, rowSlots, slotMachine, widestRow } from "@/lib/laundry/machines";
@@ -22,6 +24,8 @@ export function LaundryDashboard() {
   // Re-render every time on the page when 12/24-hour is switched.
   const hourCycle = useHourCycle();
   const now = useNow(30_000);
+
+  useOpenEvents();
 
   const warning = board.loading ? null : tokenWarning(board.tokenExpiresBy, now);
   const [selected, setSelected] = useState<{ kind: MachineKind; id: number } | null>(null);
@@ -84,7 +88,10 @@ export function LaundryDashboard() {
                             ? null
                             : cardBell(alerts.support, alerts.waiting.has(machineKey({ kind, id: slot.id })), machine.status)
                         }
-                        onOpen={() => setSelected({ kind, id: slot.id })}
+                        onOpen={() => {
+                          setSelected({ kind, id: slot.id });
+                          track("machine-open", { kind, area: area.name, status: machine.status });
+                        }}
                       />
                     );
                   })}
