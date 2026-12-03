@@ -20,7 +20,9 @@ export function useOpenEvents() {
       window.history.replaceState(window.history.state, "", url);
     }
 
-    const worker = navigator.serviceWorker;
+    // In-app browsers (KakaoTalk, Instagram, ...) on iPhone have no service worker at all. Checked with `in`,
+    // because the minifier drops a plain `if (!navigator.serviceWorker)` and the page then crashes there.
+    const worker = "serviceWorker" in navigator ? navigator.serviceWorker : undefined;
 
     if (!worker) return;
 
