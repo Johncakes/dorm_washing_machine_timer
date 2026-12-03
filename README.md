@@ -105,6 +105,7 @@ ghcr.io 패키지는 서버가 로그인 없이 받을 수 있도록 공개(Publ
 
 - GitHub Actions를 쓸 수 없을 때: `tools/deploy.sh [커밋]`. 서버에서 직접 빌드하므로 몇 분 걸리고 CPU를 많이 씁니다. 커밋은 GitHub에 올라가 있어야 합니다.
 - 이전 버전으로 되돌리기: `ssh oci /srv/laundry/tools/server-deploy.sh <이전 커밋 전체 해시>`. 서버는 최근 이미지 5개를 보관하고, 없으면 ghcr.io에서 다시 받습니다.
+- 이 컴퓨터의 사용 기록을 서버로 옮기기: `tools/import-db.sh`. 서버의 기존 DB는 볼륨 안에 `laundry.db.before-import-<시각>`으로 남습니다. 토큰과 알림 신청은 옮기지 않으므로, 옮긴 뒤 `/admin`에서 토큰을 다시 연결합니다.
 
 사이트 주소를 바꾸면 기존 알림 신청이 모두 무효가 되므로, 공개하기 전에 주소를 정하세요.
 
