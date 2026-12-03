@@ -1,0 +1,253 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { adminApi } from "@/lib/laundry/api-client";
+import { KIND_LABELS } from "@/lib/laundry/format";
+import { AREAS, type AreaName, MAX_SLOTS_PER_ROW, ROW_KINDS, linkDevice, numberByPosition, rowSlots } from "@/lib/laundry/machines";
+import type { AdminDevicesResponse, AdminSlot, MachineKind, SmartThingsMachine } from "@/lib/laundry/types";
+
+/** A slot being edited. New ones have no id until saved; `key` keeps React rows stable. */
+type DraftSlot = Omit<AdminSlot, "id"> & { id: number | null; key: string };
+
+let nextKey = 0;
+
+const toDraft = (slots: readonly AdminSlot[]): DraftSlot[] => slots.map((slot) => ({ ...slot, key: `slot-${slot.kind}-${slot.id}` }));
+
+/** A draft slot as it is sent to the server. */
+const toRequest = (slot: DraftSlot) => ({
+  id: slot.id,
+  area: slot.area,
+  kind: slot.kind,
+  name: slot.name.trim(),
+  deviceId: slot.deviceId,
+  maintenance: slot.maintenance,
+});
+
+/** What gets saved, for telling whether anything changed. */
+const snapshot = (slots: readonly DraftSlot[]) => JSON.stringify(slots.map(toRequest));
+
+interface DevicesPanelProps {
+  /** Bumped to reload the list, e.g. after a new token found other machines. */
+  reload: number;
+  onSaved: () => void;
+  onSignedOut: () => void;
+}
+
+/**
+ * The dashboard's machine list: for each area, add or remove washers and dryers,
+ * link each to a SmartThings machine, and put one under maintenance. Machines
+ * are numbered by their place in the row, top to bottom. Nothing changes on the
+ * dashboard until "저장".
+ */
+export function DevicesPanel({ reload, onSaved, onSignedOut }: DevicesPanelProps) {
+  const [draft, setDraft] = useState<DraftSlot[] | null>(null);
+  const [saved, setSaved] = useState<AdminSlot[]>([]);
+  const [smartThings, setSmartThings] = useState<SmartThingsMachine[]>([]);
+  const [feedback, setFeedback] = useState<{ message: string; success: boolean } | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const apply = (data: AdminDevicesResponse) => {
+    setDraft(toDraft(data.slots));
+    setSaved(data.slots);
+    setSmartThings(data.smartThings);
+  };
+
+  useEffect(() => {
+    let cancelled = false;
+
+    void adminApi.devices().then((result) => {
+      if (cancelled) return;
+
+      if (result.ok) apply(result.data);
+      else if (result.error.code === "NOT_ADMIN") onSignedOut();
+      else setFeedback({ message: result.error.message, success: false });
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [reload, onSignedOut]);
+
+  if (!draft) return null;
+
+  const dirty = snapshot(draft) !== snapshot(toDraft(saved));
+
+  const change = (next: DraftSlot[]) => {
+    setFeedback(null);
+    setDraft(numberByPosition(next));
+  };
+
+  const update = (key: string, fields: Partial<DraftSlot>) =>
+    change(draft.map((slot) => (slot.key === key ? { ...slot, ...fields } : slot)));
+
+  /** Links a machine here, taking it from (or swapping with) any slot that had it. */
+  const link = (key: string, deviceId: string | null) =>
+    change(
+      linkDevice(
+        draft,
+        draft.findIndex((slot) => slot.key === key),
+        deviceId,
+      ),
+    );
+
+  const remove = (key: string) => change(draft.filter((slot) => slot.key !== key));
+
+  const add = (area: AreaName, kind: MachineKind) =>
+    change([...draft, { id: null, area, kind, name: "", deviceId: null, maintenance: false, key: `new-${nextKey++}` }]);
+
+  const save = async () => {
+    setBusy(true);
+
+    const result = await adminApi.saveDevices({ slots: draft.map(toRequest) });
+
+    setBusy(false);
+
+    if (result.ok) {
+      apply(result.data);
+      setFeedback({ message: "저장했어요", success: true });
+      onSaved();
+    } else if (result.error.code === "NOT_ADMIN") {
+      onSignedOut();
+    } else {
+      setFeedback({ message: result.error.message, success: false });
+    }
+  };
+
+  const revert = () => {
+    setFeedback(null);
+    setDraft(toDraft(saved));
+  };
+
+  return (
+    <section className="panel" aria-labelledby="devices-title">
+      <div className="panel-head">
+        <h2 id="devices-title">기기 관리</h2>
+      </div>
+
+      {smartThings.length === 0 && <p className="panel-note">SmartThings 토큰을 연결하면 기기를 연결할 수 있어요.</p>}
+
+      {AREAS.map((area) => (
+        <section key={area.name} className="device-area" aria-labelledby={`devices-${area.name}`}>
+          <h3 className="device-area-title" id={`devices-${area.name}`}>
+            {area.name}
+            <small>({area.group})</small>
+          </h3>
+
+          <div className="device-kinds">
+            {ROW_KINDS.map((kind) => {
+              const row = rowSlots(draft, area.name, kind);
+
+              return (
+                <div key={kind} className="device-kind">
+                  <h4 className="device-kind-title">{KIND_LABELS[kind]}</h4>
+                  <ul className="device-edit-list">
+                    {row.map((slot) => (
+                      <DeviceRow
+                        key={slot.key}
+                        slot={slot}
+                        smartThings={smartThings}
+                        draft={draft}
+                        onLink={(deviceId) => link(slot.key, deviceId)}
+                        onMaintenance={(maintenance) => update(slot.key, { maintenance })}
+                        onRemove={() => remove(slot.key)}
+                      />
+                    ))}
+                  </ul>
+                  <button
+                    type="button"
+                    className="device-add"
+                    disabled={row.length >= MAX_SLOTS_PER_ROW}
+                    onClick={() => add(area.name, kind)}
+                  >
+                    + {KIND_LABELS[kind]} 추가
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      ))}
+
+      <div className="device-actions">
+        <p className={`feedback${feedback?.success ? " success" : ""}`} role="status" aria-live="polite">
+          {feedback?.message ?? (dirty ? "저장하지 않은 변경이 있어요" : "")}
+        </p>
+        <button type="button" className="text-button" disabled={!dirty || busy} onClick={revert}>
+          되돌리기
+        </button>
+        <button type="button" className="primary" disabled={!dirty || busy} onClick={() => void save()}>
+          {busy ? "저장 중…" : "저장"}
+        </button>
+      </div>
+    </section>
+  );
+}
+
+interface DeviceRowProps {
+  slot: DraftSlot;
+  smartThings: readonly SmartThingsMachine[];
+  draft: readonly DraftSlot[];
+  onLink: (deviceId: string | null) => void;
+  onMaintenance: (maintenance: boolean) => void;
+  onRemove: () => void;
+}
+
+/** One machine: its number, the SmartThings machine it reads, maintenance, and remove. */
+function DeviceRow({ slot, smartThings, draft, onLink, onMaintenance, onRemove }: DeviceRowProps) {
+  // Alphabetical, with numbers in order ("Washer 2" before "Washer 10"); machines without a name last.
+  const options = smartThings
+    .filter((machine) => machine.kind === slot.kind)
+    .toSorted((a, b) =>
+      a.label === null || b.label === null
+        ? Number(a.label === null) - Number(b.label === null)
+        : a.label.localeCompare(b.label, "ko", { numeric: true, sensitivity: "base" }),
+    );
+
+  const listed = slot.deviceId === null || options.some((machine) => machine.deviceId === slot.deviceId);
+  const linkId = `device-link-${slot.key}`;
+
+  /** Where else a SmartThings machine is linked in the draft, if anywhere. */
+  const linkedElsewhere = (deviceId: string) => {
+    const other = draft.find((s) => s.deviceId === deviceId && s.key !== slot.key);
+
+    return other ? `${other.area} ${KIND_LABELS[other.kind]} ${other.name}` : null;
+  };
+
+  return (
+    <li className="device-edit" data-maintenance={slot.maintenance || undefined}>
+      <span className="device-number">{slot.name}</span>
+
+      <label className="visually-hidden" htmlFor={linkId}>
+        {KIND_LABELS[slot.kind]} {slot.name} SmartThings 기기
+      </label>
+      <select id={linkId} className="device-link" value={slot.deviceId ?? ""} onChange={(event) => onLink(event.target.value || null)}>
+        <option value="">연결 안 함</option>
+        {!listed && slot.deviceId && <option value={slot.deviceId}>지금 토큰에 없는 기기</option>}
+        {options.map((machine) => {
+          const elsewhere = linkedElsewhere(machine.deviceId);
+
+          return (
+            <option key={machine.deviceId} value={machine.deviceId}>
+              {machine.label ?? `이름 없는 기기 (${machine.deviceId.slice(0, 4)})`}
+              {elsewhere ? ` (지금 ${elsewhere})` : ""}
+            </option>
+          );
+        })}
+      </select>
+
+      <label className="device-toggle">
+        <input type="checkbox" checked={slot.maintenance} onChange={(event) => onMaintenance(event.target.checked)} />
+        점검 중
+      </label>
+
+      <button
+        type="button"
+        className="device-remove"
+        aria-label={`${slot.area} ${KIND_LABELS[slot.kind]} ${slot.name} 삭제`}
+        onClick={onRemove}
+      >
+        삭제
+      </button>
+    </li>
+  );
+}

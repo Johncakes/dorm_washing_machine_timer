@@ -1,0 +1,72 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { usePageVisible } from "@/hooks/usePageVisible";
+import { adminApi } from "@/lib/laundry/api-client";
+import type { PollerStatus } from "@/lib/laundry/types";
+import { DevicesPanel } from "./DevicesPanel";
+import { TokenPanel } from "./TokenPanel";
+
+/** How often the console refreshes the poller status while visible. */
+const REFRESH_MS = 30_000;
+
+interface AdminConsoleProps {
+  onSignedOut: () => void;
+}
+
+/** The signed-in admin view: the poller's token, then the machine list. */
+export function AdminConsole({ onSignedOut }: AdminConsoleProps) {
+  const [poller, setPoller] = useState<PollerStatus | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  /** Bumped to reload right away, e.g. after a new token. */
+  const [reload, setReload] = useState(0);
+  const visible = usePageVisible();
+
+  useEffect(() => {
+    if (!visible) return;
+
+    let cancelled = false;
+
+    const load = () =>
+      adminApi.status().then((result) => {
+        if (cancelled) return;
+
+        if (result.ok) {
+          setPoller(result.data);
+          setError(null);
+        } else if (result.error.code === "NOT_ADMIN") {
+          onSignedOut();
+        } else {
+          setError(result.error.message);
+        }
+      });
+
+    void load();
+    const timer = setInterval(() => void load(), REFRESH_MS);
+
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [visible, reload, onSignedOut]);
+
+  const signOut = async () => {
+    await adminApi.logout();
+    onSignedOut();
+  };
+
+  return (
+    <>
+      {error && (
+        <p className="notice" role="status">
+          {error}
+        </p>
+      )}
+      {poller && <TokenPanel poller={poller} onConnected={() => setReload((n) => n + 1)} />}
+      <DevicesPanel reload={reload} onSaved={() => setReload((n) => n + 1)} onSignedOut={onSignedOut} />
+      <button type="button" className="text-button sign-out" onClick={signOut}>
+        로그아웃
+      </button>
+    </>
+  );
+}

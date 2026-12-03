@@ -1,1 +1,1652 @@
-/* The existing laundry design is loaded from /style.css. */
+@charset "UTF-8";
+
+/*
+ * Colour roles are fixed:
+ *   blue  = time / in use (big minutes, progress, a card that is nearly done)
+ *   green = free (the status bubble and a word only, never a large shape)
+ *   red   = needs checking (the status bubble and a word only)
+ * Everything else is grey. Surfaces are flat: tone, not borders or shadows.
+ */
+
+/* ---- Tokens ------------------------------------------------------------ */
+
+:root {
+  color-scheme: light;
+  --bg: #f2f4f6;
+  --surface: #ffffff;
+  --ink: #191f28;
+  --sub: #4e5968;
+  --muted: #8b95a1;
+  --faint: #b0b8c1;
+  --line: #e5e8eb;
+  --blue: #164194;
+  --blue-fill: #164194;
+  --blue-soft: #e8eef9;
+  --green: #2f9638;
+  --red: #e5483e;
+  --head-bg: #eceef1;
+  --radius: 8px;
+  --font: Pretendard, "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #101113;
+    --surface: #1d1f23;
+    --ink: #f2f4f6;
+    --sub: #b0b8c1;
+    --muted: #8b95a1;
+    --faint: #4e5968;
+    --line: #2a2d32;
+    --blue: #7fa2ee;
+    --blue-fill: #2a5bc0;
+    --blue-soft: #1b2a4a;
+    --green: #4cb956;
+    --red: #f2665c;
+    --head-bg: #272a2f;
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #101113;
+  --surface: #1d1f23;
+  --ink: #f2f4f6;
+  --sub: #b0b8c1;
+  --muted: #8b95a1;
+  --faint: #4e5968;
+  --line: #2a2d32;
+  --blue: #7fa2ee;
+  --blue-fill: #2a5bc0;
+  --blue-soft: #1b2a4a;
+  --green: #4cb956;
+  --red: #f2665c;
+  --head-bg: #272a2f;
+}
+
+/* ---- Base -------------------------------------------------------------- */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+}
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font);
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+h1,
+h2,
+p,
+ol {
+  margin: 0;
+}
+
+ol {
+  padding: 0;
+  list-style: none;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+svg {
+  display: block;
+}
+
+:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 3px;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ---- Board: always one screen ------------------------------------------ */
+
+/*
+ * --s is the size of a card's square body: the largest square that fits everything
+ * on one screen. Each card is that square plus its header bar (--head) on top, so
+ * the height limits leave room for one bar per row: 16px, or 0.16 of --s when larger.
+ * Default: areas stacked, row labels on the left.
+ * Portrait (phones): areas stacked, row labels above each row.
+ * Very wide (over 2:1): areas side by side.
+ * --cols is the number of cards in the longest row (at least 5), set by the page.
+ */
+.board {
+  --cols: 5;
+  --gap: clamp(6px, 1vmin, 10px);
+  --label: 44px;
+  --s: min(
+    200px,
+    (100vw - 40px - var(--label) - 12px - (var(--cols) - 1) * var(--gap)) / var(--cols),
+    (100dvh - 236px - 2 * var(--gap)) / 4 - 16px,
+    (100dvh - 236px - 2 * var(--gap)) / 4.64
+  );
+  --head: max(16px, var(--s) * 0.16);
+
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  padding: 16px 20px;
+  gap: 12px;
+}
+
+@media (orientation: portrait) {
+  .board {
+    --s: min(150px, (100vw - 32px - (var(--cols) - 1) * var(--gap)) / var(--cols), (100dvh - 330px) / 4 - 16px, (100dvh - 330px) / 4.64);
+    --head: max(16px, var(--s) * 0.16);
+
+    padding: 14px 16px;
+  }
+}
+
+@media (min-aspect-ratio: 2/1) {
+  .board {
+    --s: min(
+      220px,
+      (100vw - 40px - 64px - 2 * (var(--label) + 12px) - (2 * var(--cols) - 2) * var(--gap)) / (2 * var(--cols)),
+      (100dvh - 170px - var(--gap)) / 2 - 16px,
+      (100dvh - 170px - var(--gap)) / 2.32
+    );
+    --head: max(16px, var(--s) * 0.16);
+  }
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 40px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  font-size: clamp(16px, 2.2vmin, 20px);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+
+/* The title text itself is what gives way on narrow screens. */
+.brand-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bar-actions {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* The whole title is a link to the dashboard, without looking like one. */
+.brand-link {
+  display: flex;
+  align-items: center;
+  gap: inherit;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+/* Settings cogwheel: a round button at the end of the header. */
+.settings-button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--sub);
+}
+
+.settings-button svg {
+  width: 18px;
+  height: 18px;
+}
+
+.settings-button:hover {
+  color: var(--ink);
+}
+
+/* Live / Offline pill. On the dashboard it is also the link to the admin page. */
+/* The 경기도 symbol, about the height of the title's capitals. */
+.brand-mark {
+  flex-shrink: 0;
+  width: auto;
+  height: 1.15em;
+}
+
+/* The 경기푸른미래관 logo stands in for the symbol and title on narrow screens. */
+.brand-logo {
+  display: none;
+  flex-shrink: 0;
+  width: auto;
+  height: 30px;
+}
+
+@media (max-width: 560px) {
+  .brand-mark {
+    display: none;
+  }
+
+  .brand-logo-light {
+    display: block;
+  }
+
+  :root[data-theme="dark"] .brand-logo-light {
+    display: none;
+  }
+
+  :root[data-theme="dark"] .brand-logo-dark {
+    display: block;
+  }
+
+  /* Kept for screen readers: the logo image itself is decorative. */
+  .brand-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+  }
+}
+
+/* Dark themes use the logo version with light lettering. */
+@media (max-width: 560px) and (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .brand-logo-light {
+    display: none;
+  }
+
+  :root:not([data-theme="light"]) .brand-logo-dark {
+    display: block;
+  }
+}
+
+.status {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--sub);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+.status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--faint);
+}
+
+.status[data-state="live"] .status-dot {
+  background: var(--green);
+}
+
+.status[data-state="offline"] {
+  color: var(--muted);
+}
+
+/* Phones: tighter header buttons, so the title keeps its room. */
+@media (max-width: 480px) {
+  .brand {
+    gap: 8px;
+    font-size: 15px;
+  }
+
+  .bar-actions {
+    gap: 6px;
+  }
+
+  .settings-button {
+    width: 28px;
+    height: 28px;
+  }
+
+  .settings-button svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  .status {
+    padding: 6px 10px;
+    font-size: 12px;
+  }
+}
+
+.notice {
+  align-self: center;
+  max-width: 100%;
+  font-size: 13px;
+  color: var(--red);
+  text-align: center;
+  text-decoration: none;
+}
+
+.notice a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.notice a:hover {
+  text-decoration: underline;
+}
+
+/* ---- Areas ------------------------------------------------------------- */
+
+.areas {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  min-height: 0;
+}
+
+.area {
+  display: grid;
+  gap: var(--gap);
+}
+
+/* Divider between areas. */
+.area + .area {
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+
+@media (min-aspect-ratio: 2/1) {
+  .areas {
+    flex-direction: row;
+    align-items: stretch;
+    gap: 32px;
+  }
+
+  .areas > .area {
+    align-content: center;
+  }
+
+  .area + .area {
+    padding-top: 0;
+    padding-left: 32px;
+    border-top: 0;
+    border-left: 1px solid var(--line);
+  }
+}
+
+.area-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-left: calc(var(--label) + 12px);
+  margin-bottom: 4px;
+}
+
+@media (orientation: portrait) {
+  .area-head {
+    margin-left: 0;
+  }
+}
+
+.area-title {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: clamp(20px, 2.8vmin, 26px);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+
+.area-title small {
+  font-size: 0.62em;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.row-label {
+  flex-shrink: 0;
+  width: var(--label);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+@media (orientation: portrait) {
+  .row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+  }
+
+  .row-label {
+    width: auto;
+    font-size: 12px;
+  }
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(var(--cols), var(--s));
+  gap: var(--gap);
+}
+
+/* ---- Card -------------------------------------------------------------- */
+
+.card {
+  position: relative;
+  width: var(--s);
+  height: calc(var(--s) + var(--head));
+  container-type: size;
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+/*
+ * Slim header bar on top of the square: the number on the left, the alert bell and
+ * status bubble on the right. A neutral tone just off the card's; the card's overflow rounds its
+ * top corners.
+ */
+.card-head {
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--head);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 10cqi;
+  background: var(--head-bg);
+}
+
+/* The machine number. */
+.card-id {
+  display: flex;
+  align-items: center;
+  gap: max(4px, 4cqi);
+}
+
+/* The original square card under the bar; everything below is placed inside it. */
+.card-body {
+  position: absolute;
+  inset: var(--head) 0 0;
+}
+
+.card-number {
+  font-size: max(11px, 12cqi);
+  font-weight: 600;
+  line-height: 1;
+  color: var(--sub);
+}
+
+/* Top-right corner: "+8분 추가" when the cycle gained time. */
+.card-corner {
+  position: absolute;
+  top: 9cqi;
+  right: 9cqi;
+  display: flex;
+  align-items: center;
+  gap: max(4px, 4cqi);
+}
+
+/* The bell and bubble on the right of the header bar. */
+.card-status {
+  display: flex;
+  align-items: center;
+  gap: max(4px, 4cqi);
+}
+
+/* Indicator only (alerts are set in the pop-up): outline = alerts available, filled = on. */
+.card-alert {
+  display: flex;
+  width: max(11px, 11cqi);
+  height: max(11px, 11cqi);
+  color: var(--muted);
+}
+
+.card-alert svg {
+  width: 100%;
+  height: 100%;
+}
+
+.card-alert[data-on] {
+  color: var(--blue);
+}
+
+/* Green free, blue in use (running or paused), red needs checking. */
+.card-bubble {
+  flex-shrink: 0;
+  width: max(8px, 8cqi);
+  height: max(8px, 8cqi);
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 0 max(2px, 2.5cqi) color-mix(in srgb, currentColor 18%, transparent);
+}
+
+.card-bubble[data-tone="free"] {
+  color: var(--green);
+}
+
+.card-bubble[data-tone="busy"] {
+  color: var(--blue);
+}
+
+.card-bubble[data-tone="problem"] {
+  color: var(--red);
+}
+
+/* "+8분 추가": the cycle gained time. Small, in the time colour. */
+.card-extra {
+  font-size: max(10px, 10cqi);
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--blue);
+  white-space: nowrap;
+}
+
+/* Small cards (phones) keep just "+8분". */
+@container (max-width: 110px) {
+  .card-extra-word {
+    display: none;
+  }
+}
+
+.card[data-status="paused"] .card-extra {
+  color: var(--faint);
+}
+
+.card-time {
+  position: absolute;
+  inset: 0 0 8cqi;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 28cqi;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  color: var(--blue);
+}
+
+.card-time small {
+  margin-left: 1px;
+  font-size: 0.45em;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.card-word {
+  position: absolute;
+  left: 10cqi;
+  right: 6cqi;
+  bottom: 10cqi;
+  display: flex;
+  align-items: center;
+  gap: max(3px, 3cqi);
+  font-size: max(10px, 11cqi);
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+/* "6:22 PM 완료" is longer than "18:22 완료": a smaller line keeps it on the card. */
+.board[data-clock="12"] .card[data-status="running"] .card-word {
+  font-size: max(8.5px, 9cqi);
+  letter-spacing: -0.02em;
+}
+
+.card-word[data-tone="free"] {
+  color: var(--green);
+}
+
+.card-word[data-tone="problem"] {
+  color: var(--red);
+}
+
+.card-progress {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: max(3px, 3cqi);
+  background: var(--blue);
+}
+
+/* The whole card is the button that opens its details. */
+.card-hit {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+}
+
+.card-hit:focus-visible {
+  outline-offset: -3px;
+}
+
+.card:has(.card-hit:hover) {
+  box-shadow: inset 0 0 0 2px var(--line);
+}
+
+/* Finishing soon: the only filled card. */
+.card[data-soon] {
+  background: var(--blue-soft);
+}
+
+.card[data-soon] .card-word {
+  color: var(--blue);
+}
+
+/* Paused: time kept, but grey. */
+.card[data-status="paused"] .card-time {
+  color: var(--faint);
+}
+
+/*
+ * Not connected: a broken chain above the red "연결 안 됨", centred in the space
+ * between the header bar and that word (the bottom inset is the word's bottom
+ * offset plus its line: font size x 1.2), so the gaps above and below match.
+ */
+.card-unlink {
+  position: absolute;
+  inset: 0 0 calc(10cqi + max(10px, 11cqi) * 1.2);
+  display: grid;
+  place-items: center;
+  color: var(--faint);
+}
+
+.card-unlink svg {
+  width: max(16px, 22cqi);
+  height: max(16px, 22cqi);
+}
+
+/* Under maintenance: the whole card greyed out, a wrench centred above "점검 중". */
+.card[data-maintenance] {
+  background: var(--head-bg);
+  color: var(--muted);
+}
+
+.card[data-maintenance] .card-head {
+  background: var(--line);
+}
+
+.card[data-maintenance] .card-number,
+.card[data-maintenance] .card-word {
+  color: var(--muted);
+}
+
+.card-wrench {
+  color: var(--muted);
+}
+
+.card-wrench svg {
+  width: max(18px, 26cqi);
+  height: max(18px, 26cqi);
+}
+
+/* ---- Forms ------------------------------------------------------------ */
+
+.connect-form {
+  display: flex;
+  gap: 8px;
+}
+
+.connect-form input {
+  flex: 1;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--bg);
+}
+
+.primary {
+  padding: 12px 18px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--blue-fill);
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.primary:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.feedback {
+  min-height: 20px;
+  margin: 10px 0;
+  font-size: 13px;
+  color: var(--red);
+}
+
+.feedback.success {
+  color: var(--green);
+}
+
+.text-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  text-decoration: underline;
+}
+
+/* ---- Admin page --------------------------------------------------------- */
+
+.admin {
+  height: 100dvh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  max-width: 920px;
+  margin: 0 auto;
+  padding: 16px 20px 32px;
+}
+
+.text-link {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+/* Back to the dashboard, on the left above the first panel. */
+.back-link {
+  align-self: flex-start;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin: 0 0 -4px -4px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--sub);
+  text-decoration: none;
+}
+
+.back-link svg {
+  width: 18px;
+  height: 18px;
+}
+
+.back-link:hover {
+  color: var(--ink);
+}
+
+.panel {
+  padding: 20px;
+  border-radius: 20px;
+  background: var(--surface);
+}
+
+.panel h2 {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.panel-head .status {
+  background: var(--bg);
+}
+
+.panel-note {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.panel > .notice {
+  margin-bottom: 12px;
+  text-align: left;
+}
+
+.login {
+  width: min(360px, 100%);
+  align-self: center;
+  margin-top: 8vh;
+}
+
+.login h2 {
+  margin-bottom: 16px;
+}
+
+.stack {
+  display: grid;
+  gap: 12px;
+}
+
+.stack label {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--sub);
+}
+
+.stack input {
+  padding: 12px 14px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--bg);
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+  margin: 0 0 16px;
+}
+
+.facts dt {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.facts dd {
+  margin: 2px 0 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.panel .feedback:empty {
+  min-height: 0;
+  margin: 6px 0;
+}
+
+.sign-out {
+  align-self: center;
+  font-size: 13px;
+}
+
+.empty {
+  padding: 24px 0;
+  font-size: 14px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.log {
+  display: grid;
+  gap: 16px;
+}
+
+@media (max-width: 640px) {
+  .admin {
+    padding: 14px 16px 28px;
+  }
+}
+
+/* ---- Admin machine list ------------------------------------------------ */
+
+.device-area + .device-area {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.device-area-title {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 0 0 10px;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.device-area-title small {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.device-kinds {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 640px) {
+  .device-kinds {
+    grid-template-columns: 1fr;
+  }
+}
+
+.device-kind-title {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.device-edit-list {
+  display: grid;
+  gap: 4px;
+  margin: 0 0 6px;
+  padding: 0;
+  list-style: none;
+}
+
+/* One machine: name, SmartThings link, maintenance, remove. */
+.device-edit {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  background: var(--bg);
+  font-size: 14px;
+}
+
+.device-edit[data-maintenance] {
+  opacity: 0.7;
+}
+
+.device-number {
+  padding-left: 6px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.device-link {
+  min-width: 0;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+
+.device-toggle {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--sub);
+  white-space: nowrap;
+}
+
+.device-remove,
+.device-add {
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.device-remove:hover {
+  color: var(--red);
+}
+
+.device-add:hover:not(:disabled) {
+  color: var(--blue);
+}
+
+.device-add:disabled {
+  opacity: 0.5;
+}
+
+.device-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 16px;
+  margin-top: 20px;
+}
+
+.device-actions .feedback {
+  flex: 1;
+  margin: 0;
+  color: var(--muted);
+}
+
+.device-actions .feedback.success {
+  color: var(--green);
+}
+
+.device-actions .text-button:disabled {
+  opacity: 0.5;
+}
+
+@media (max-width: 480px) {
+  .device-edit {
+    grid-template-columns: 28px minmax(0, 1fr) auto;
+  }
+
+  .device-toggle {
+    grid-column: 2;
+  }
+}
+
+dialog {
+  width: min(760px, calc(100vw - 32px));
+  max-height: min(80dvh, 720px);
+  padding: 20px;
+  border: 0;
+  border-radius: 20px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 20px 60px rgb(0 0 0 / 20%);
+}
+
+dialog::backdrop {
+  background: rgb(0 0 0 / 40%);
+}
+
+.dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+
+.dialog-head h2 {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.dialog-head h2 small {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.icon-button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+}
+
+.icon-button svg {
+  width: 20px;
+  height: 20px;
+}
+
+/* ---- Settings pop-up --------------------------------------------------- */
+
+dialog#settings {
+  width: min(360px, calc(100vw - 32px));
+}
+
+.settings {
+  display: grid;
+  gap: 14px;
+  margin-top: 16px;
+}
+
+.setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.setting-label {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--sub);
+}
+
+/* Two or three buttons in one pill; the pressed one is filled. */
+.segmented {
+  display: flex;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--bg);
+}
+
+.segmented button {
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.segmented button[aria-pressed="true"] {
+  background: var(--surface);
+  color: var(--ink);
+}
+
+/* ---- Machine detail pop-up (dashboard) -------------------------------- */
+
+dialog#machine-detail {
+  width: min(440px, calc(100vw - 32px));
+}
+
+/* The machine's name with its status beside it. */
+.detail-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.detail-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--sub);
+}
+
+.detail-status .card-bubble {
+  width: 8px;
+  height: 8px;
+  box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 18%, transparent);
+}
+
+.detail-status[data-tone="free"] {
+  color: var(--green);
+}
+
+.detail-status[data-tone="busy"] {
+  color: var(--blue);
+}
+
+.detail-status[data-tone="problem"] {
+  color: var(--red);
+}
+
+.detail-section {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.detail-section h3 {
+  margin: 0 0 10px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+/* "남은 시간" on the left, the 알림 toggle on the right. The row is as tall
+   as the pill and starts 8px below the divider, so both sit on one centre line
+   and the minutes number stays where it was. */
+.detail-now-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 28px;
+  margin: -6px 0 8px;
+}
+
+.detail-now-head h3 {
+  margin: 0;
+  line-height: 1;
+}
+
+.detail-remaining {
+  margin-bottom: 12px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--sub);
+}
+
+.detail-remaining strong {
+  margin-right: 2px;
+  font-size: 44px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  color: var(--blue);
+}
+
+.detail-remaining .detail-paused {
+  font-size: 28px;
+  color: var(--faint);
+}
+
+.detail-note {
+  margin-top: 14px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.detail-warning {
+  color: var(--red);
+}
+
+/* Small lines under the remaining time: no alerts in this browser, or an alert error. */
+.detail-now-note {
+  margin: -6px 0 12px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.detail-now-note.detail-warning {
+  color: var(--red);
+}
+
+/* The 알림 toggle: a 34px pill inside a 44px-tall tap target (the whole button).
+   Equal negative top/bottom margins keep it centred with the heading in a 22px row,
+   leaving the pill about 8px below the section divider. The 6px right inset lines its
+   edge up with the 닫기 X icon above. */
+.alert-toggle {
+  position: relative;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+}
+
+/* 44px-tall tap area around the 28px pill, without touching layout. */
+.alert-toggle::before {
+  content: "";
+  position: absolute;
+  inset: -8px 0 -8px -8px;
+}
+
+.alert-toggle-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 11px 0 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.alert-toggle-pill svg {
+  width: 14px;
+  height: 14px;
+}
+
+.alert-toggle[data-on] {
+  color: var(--blue);
+}
+
+.alert-toggle[data-on] .alert-toggle-pill {
+  border-color: transparent;
+  background: var(--blue-soft);
+}
+
+.alert-toggle:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+/* iPhone install guide: three pictures, each with one line. */
+dialog#install-guide {
+  width: min(400px, calc(100vw - 32px));
+  max-height: 88dvh;
+}
+
+.guide-steps {
+  display: grid;
+  gap: 14px;
+  margin: 12px 0 16px;
+  padding: 0;
+  list-style: none;
+}
+
+.guide-steps li {
+  padding: 10px;
+  border-radius: 14px;
+  background: var(--bg);
+}
+
+.guide-steps p {
+  margin-top: 8px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--sub);
+}
+
+.guide-steps b {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin-right: 4px;
+  border-radius: 50%;
+  background: var(--blue-fill);
+  color: #ffffff;
+  font-size: 12px;
+}
+
+.guide-steps strong {
+  color: var(--ink);
+}
+
+.guide-art {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 170px;
+}
+
+.guide-art .g-phone {
+  fill: var(--ink);
+}
+
+.guide-art .g-screen {
+  fill: var(--surface);
+}
+
+.guide-art .g-home {
+  fill: #9fb6e0;
+}
+
+.guide-art .g-line,
+.guide-art .g-url,
+.guide-art .g-glyph {
+  fill: var(--line);
+}
+
+.guide-art .g-bar {
+  fill: var(--bg);
+}
+
+.guide-art .g-sheet {
+  fill: var(--bg);
+}
+
+.guide-art .g-app {
+  fill: rgb(255 255 255 / 55%);
+}
+
+.guide-art .g-icon {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.guide-art .g-text {
+  fill: var(--sub);
+  font-size: 11px;
+}
+
+.guide-art .g-label {
+  fill: #ffffff;
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.guide-art .g-hot path {
+  fill: none;
+  stroke: var(--blue);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.guide-art .g-hot circle {
+  fill: none;
+  stroke: var(--red);
+  stroke-width: 2.5;
+}
+
+.guide-art .g-hot rect {
+  fill: var(--blue-soft);
+  stroke: var(--blue);
+  stroke-width: 1.5;
+}
+
+.guide-art .g-hot-text {
+  fill: var(--blue);
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.guide-done {
+  width: 100%;
+}
+
+.detail-section .detail-note {
+  margin-top: 0;
+}
+
+.detail .facts {
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  margin-bottom: 12px;
+}
+
+.facts dd[data-outcome="completed"] {
+  color: var(--green);
+}
+
+.facts dd[data-outcome="stopped"] {
+  color: var(--red);
+}
+
+/* Previous uses: one closed line each, opening to that use's details. */
+.detail-day + .detail-day {
+  margin-top: 12px;
+}
+
+.detail-day-title {
+  margin: 0 0 6px;
+  padding: 0 4px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.detail-uses {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.detail-use {
+  border-radius: 10px;
+  background: var(--bg);
+}
+
+.detail-use summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  list-style: none;
+}
+
+.detail-use summary::-webkit-details-marker {
+  display: none;
+}
+
+/* A chevron that turns when the use is open. */
+.detail-use summary::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  margin-left: 4px;
+  border-right: 2px solid var(--muted);
+  border-bottom: 2px solid var(--muted);
+  transform: rotate(45deg) translateY(-2px);
+  transition: transform 0.15s;
+}
+
+.detail-use[open] summary::after {
+  transform: rotate(-135deg) translateY(-2px);
+}
+
+.detail-use-when {
+  font-weight: 700;
+}
+
+.detail-use-length {
+  color: var(--muted);
+}
+
+.detail-use-outcome {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--sub);
+}
+
+.detail-use-outcome[data-outcome="completed"] {
+  color: var(--green);
+}
+
+.detail-use-outcome[data-outcome="stopped"] {
+  color: var(--red);
+}
+
+.detail-use[open] > .facts,
+.detail-use[open] > .detail-timeline {
+  margin-right: 12px;
+  margin-left: 12px;
+}
+
+.detail-use[open] > .detail-timeline {
+  padding-bottom: 12px;
+}
+
+.detail-timeline {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+
+.detail-timeline li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+}
+
+.detail-timeline time {
+  min-width: 58px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.detail-label {
+  font-weight: 700;
+  color: var(--sub);
+}
+
+.detail-timeline [data-tone="busy"] .detail-label {
+  color: var(--blue);
+}
+
+.detail-timeline [data-tone="free"] .detail-label {
+  color: var(--green);
+}
+
+.detail-timeline [data-tone="problem"] .detail-label {
+  color: var(--red);
+}
+
+.detail-detail {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}

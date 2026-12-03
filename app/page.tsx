@@ -1,2 +1,5 @@
-import LaundryClient from "./LaundryClient";
-export default function Page(){return <LaundryClient/>;}
+import { LaundryDashboard } from "@/components/LaundryDashboard";
+
+export default function Page() {
+  return <LaundryDashboard />;
+}

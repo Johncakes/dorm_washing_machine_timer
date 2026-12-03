@@ -1,3 +1,45 @@
 import type { Metadata } from "next";
-export const metadata:Metadata={title:"율곡관 스마트 세탁실",description:"기기 상태와 남은 시간을 확인하는 비공개 연결 테스트",icons:{icon:"/favicon.svg"}};
-export default function Layout({children}:Readonly<{children:React.ReactNode}>){return <html lang="ko"><head><link rel="stylesheet" href="/style.css"/></head><body>{children}</body></html>;}
+import { THEME_BOOT_SCRIPT } from "@/lib/laundry/theme";
+import "./globals.css";
+
+const TITLE = "경기푸른미래관 세탁 모니터링";
+const DESCRIPTION = "세탁기·건조기 상태와 남은 시간";
+
+/**
+ * The public address link previews point at (og:image must be absolute): LAUNDRY_PUBLIC_URL,
+ * else https:// plus the first LAUNDRY_ALLOWED_HOSTS name, else none.
+ */
+function publicUrl(): URL | undefined {
+  const host = process.env.LAUNDRY_ALLOWED_HOSTS?.split(",")[0]?.trim();
+  const value = process.env.LAUNDRY_PUBLIC_URL?.trim() || (host ? `https://${host}` : "");
+
+  try {
+    return value ? new URL(value) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export const metadata: Metadata = {
+  metadataBase: publicUrl(),
+  title: TITLE,
+  description: DESCRIPTION,
+  // A square app/opengraph-image.png, so messengers show a small thumbnail rather than a big card.
+  openGraph: { type: "website", siteName: TITLE, title: TITLE, description: DESCRIPTION, locale: "ko_KR" },
+  twitter: { card: "summary" },
+  // The name and full-screen launch when added to an iPhone home screen (needed for push there).
+  appleWebApp: { capable: true, title: "세탁 모니터링", statusBarStyle: "default" },
+};
+
+export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  return (
+    // The boot script sets data-theme before React hydrates, which React would otherwise flag.
+    <html lang="ko" suppressHydrationWarning>
+      <head>
+        {/* Applies a saved light/dark choice before the page draws. */}
+        <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
+      </head>
+      <body>{children}</body>
+    </html>
+  );
+}
