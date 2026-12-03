@@ -77,7 +77,7 @@ npm run gen-vapid >> .env.local   # VAPID 키 한 쌍 생성 (최초 1회)
 
 1. 서버 방화벽(클라우드 보안 규칙과 서버 `iptables` 모두)에서 TCP 80·443을 엽니다.
 2. 사이트 주소(예: DuckDNS 이름)가 서버 공인 IP를 가리키게 합니다.
-3. 서버에 `~/laundry/.env`를 만들고 `chmod 600`으로 보호합니다. `.env.example`의 값에 더해 `SITE_HOST=사이트주소`를 넣습니다. `LAUNDRY_ALLOWED_HOSTS`와 `LAUNDRY_PUBLIC_URL`은 `SITE_HOST`에서 자동으로 정해집니다. 키는 개발용과 따로 새로 만드세요.
+3. 서버에 `/srv/laundry/` 폴더와 `.env`를 만들고 `chmod 600`으로 보호합니다. `.env.example`의 값에 더해 `SITE_HOST=사이트주소`를 넣습니다. `LAUNDRY_ALLOWED_HOSTS`와 `LAUNDRY_PUBLIC_URL`은 `SITE_HOST`에서 자동으로 정해집니다. 키는 개발용과 따로 새로 만드세요.
 4. 이 컴퓨터에서 `tools/deploy.sh`를 실행합니다. 커밋된 HEAD를 서버로 보내 이미지를 빌드하고 다시 시작합니다(SSH 호스트 기본값 `oci`). 서버의 `.env`는 건드리지 않습니다.
 
 사이트 주소를 바꾸면 기존 알림 신청이 모두 무효가 되므로, 공개하기 전에 주소를 정하세요.
