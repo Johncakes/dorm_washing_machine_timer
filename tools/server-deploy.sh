@@ -2,6 +2,8 @@
 # Runs on the server, in /srv/laundry (a git checkout). Switches to one commit:
 # checks out its compose files, then pulls its image from ghcr.io (or builds it
 # with --build), restarts, and waits until the app answers.
+# The checkout holds only the files the server runs (see SERVER_FILES); the
+# image already has the app, and --build reads the source from GitHub.
 #
 #   server-deploy.sh <full commit sha> [--build]
 #
@@ -20,11 +22,16 @@ fi
 cd /srv/laundry
 test -f .env || { echo "/srv/laundry/.env is missing" >&2; exit 1; }
 
+# Non-cone patterns: cone mode would always keep every file in the top folder.
+SERVER_FILES=(/compose.yaml /Caddyfile /tools/server-deploy.sh)
+
 echo "==> Checking out ${sha:0:7}"
 git fetch --quiet origin "$sha"
+git sparse-checkout set --no-cone "${SERVER_FILES[@]}"
 git checkout --quiet --force "$sha"
-# Removes files the commit no longer has; .env is gitignored, so it stays.
-git clean -fdq
+# Removes files the commit no longer has. -e keeps .env even though the sparse
+# checkout leaves .gitignore out of the working tree.
+git clean -fdq -e /.env
 
 # Remember the version, so a plain `docker compose up -d` keeps running it.
 if grep -q '^IMAGE_TAG=' .env; then
@@ -35,7 +42,8 @@ fi
 
 if [[ "$mode" == --build ]]; then
   echo "==> Building the image here"
-  sudo docker compose build app
+  # The checkout has no source, so Docker fetches this commit from GitHub.
+  sudo BUILD_CONTEXT="$(git remote get-url origin)#$sha" docker compose build app
 else
   echo "==> Pulling the image"
   sudo docker compose pull --quiet app

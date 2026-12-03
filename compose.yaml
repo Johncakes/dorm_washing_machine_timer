@@ -5,7 +5,8 @@ services:
     # Built by GitHub Actions for each commit on main; tools/server-deploy.sh sets IMAGE_TAG.
     image: ghcr.io/johncakes/dorm_washing_machine_timer:${IMAGE_TAG:-local}
     build:
-      context: .
+      # server-deploy.sh --build points this at the commit on GitHub.
+      context: ${BUILD_CONTEXT:-.}
       args:
         LAUNDRY_PUBLIC_URL: https://${SITE_HOST:?set SITE_HOST in .env}
     env_file: .env
