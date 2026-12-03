@@ -36,6 +36,9 @@ export const API_ERROR_CODES = [
   "PUSH_BAD_SUBSCRIPTION",
   "PUSH_NOT_RUNNING",
   "BAD_DEVICES",
+  "BAD_ACCOUNT",
+  "NO_ACCOUNT",
+  "TOO_MANY_ACCOUNTS",
   // Client-side only
   "NETWORK",
   "BAD_RESPONSE",
@@ -107,7 +110,7 @@ export const LiveResponseSchema = z.object({
   layout: z.array(LayoutSlotSchema),
   /** Every polled machine, or empty when not live. */
   machines: z.array(LiveMachineStateSchema),
-  /** Latest time the server's token can still work (it may expire sooner), or null without a token. */
+  /** Latest time the soonest-expiring connected token can still work (it may expire sooner), or null without a token. */
   tokenExpiresBy: z.string().nullable(),
   pollIntervalMs: z.number(),
 });
@@ -121,9 +124,35 @@ export const AdminSessionResponseSchema = z.object({
   admin: z.boolean(),
 });
 
-/** `POST /api/admin/token`: a SmartThings personal access token for the poller. */
+/** How many SmartThings accounts the server can read with at once. */
+export const MAX_ACCOUNTS = 5;
+
+/** How long an account's name may be. */
+export const MAX_ACCOUNT_NAME_LENGTH = 20;
+
+export const AccountIdSchema = z.number().int().min(1);
+
+export const AccountNameSchema = z.string().trim().min(1).max(MAX_ACCOUNT_NAME_LENGTH);
+
+/**
+ * `POST /api/admin/token`: a SmartThings personal access token for the poller.
+ * With `accountId`, it renews that account's token; without, it adds an account.
+ */
 export const TokenRequestSchema = z.object({
   token: z.string(),
+  accountId: AccountIdSchema.optional(),
+  name: AccountNameSchema.optional(),
+});
+
+/** `PATCH /api/admin/token`: renames an account. */
+export const AccountRenameSchema = z.object({
+  accountId: AccountIdSchema,
+  name: AccountNameSchema,
+});
+
+/** `DELETE /api/admin/token`: removes an account and forgets its token. */
+export const AccountRemoveSchema = z.object({
+  accountId: AccountIdSchema,
 });
 
 // --- Usage log ------------------------------------------------------------
@@ -171,16 +200,29 @@ export const OutageSchema = z.object({
   reason: z.enum(OUTAGE_REASONS),
 });
 
+/** One SmartThings account the server reads with, for the admin page. */
+export const AccountStatusSchema = z.object({
+  id: AccountIdSchema,
+  name: z.string(),
+  /** "connected": its token works. "expired": it has no working token. "paused": Samsung asked it to wait (rate limit or plan). */
+  state: z.enum(["connected", "expired", "paused"]),
+  tokenSetAt: z.string().nullable(),
+  tokenExpiresBy: z.string().nullable(),
+  /** Washers and dryers the token found when it was connected. */
+  foundCount: z.number(),
+  /** Dashboard machines this account reads right now. */
+  machineCount: z.number(),
+});
+
 export const PollerStatusSchema = z.object({
-  /** The poller has a token. */
+  /** At least one account has a token. */
   polling: z.boolean(),
   live: z.boolean(),
   /** The usage log database is open. */
   logging: z.boolean(),
-  tokenSetAt: z.string().nullable(),
-  tokenExpiresBy: z.string().nullable(),
-  /** Number of machines the poller reads. */
+  /** Number of machines the poller reads, across all accounts. */
   machineCount: z.number(),
+  accounts: z.array(AccountStatusSchema),
 });
 
 /** `GET /api/laundry/history?kind=&id=`: one machine's most recent uses, newest first, for its detail pop-up. */
@@ -203,11 +245,16 @@ export const SmartThingsMachineSchema = z.object({
   label: z.string().nullable(),
 });
 
+/** A machine any account found, with the names of the accounts that list it. */
+export const ListedMachineSchema = SmartThingsMachineSchema.extend({
+  accounts: z.array(z.string()),
+});
+
 /** `GET` and `PUT /api/admin/devices`. */
 export const AdminDevicesResponseSchema = z.object({
   slots: z.array(AdminSlotSchema),
-  /** Machines the current token found when it was connected; empty without a token. */
-  smartThings: z.array(SmartThingsMachineSchema),
+  /** Machines the accounts found when they were connected, each once. */
+  smartThings: z.array(ListedMachineSchema),
 });
 
 /** `PUT /api/admin/devices`: the whole list, in order. A slot without an id is new. */

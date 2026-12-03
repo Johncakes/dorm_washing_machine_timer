@@ -2,12 +2,16 @@ import "server-only";
 import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import { SmartThingsMachineSchema } from "@/lib/laundry/schemas";
+import { MAX_ACCOUNTS } from "@/lib/laundry/schemas";
 import {
   POLL_INTERVAL_MS,
+  type AccountStatus,
   type AdminSlot,
   type LayoutSlot,
+  type ListedMachine,
   type LiveMachineState,
   type MachineKind,
+  type MachineStatus,
   type PollerStatus,
   type SmartThingsMachine,
 } from "@/lib/laundry/types";
@@ -20,13 +24,15 @@ import { readUsageLog } from "./cycles";
 import { type Extension, applyExtensions, machineKey, timeIncreases } from "./extensions";
 import { type PushSender, type TimeIncrease, claimFinished, deliver, increaseJobs, vapidConfig, webPushSender } from "./push";
 import { type OutageReason, currentOutage, endOutage, knownMachines, pruneLog, recordReadings, startOutage } from "./recorder";
-import { UpstreamError, listMachines, readMachines } from "./smartthings";
+import { type DeviceReading, UpstreamError, listMachines, readMachines } from "./smartthings";
 
 /**
  * Reads every machine on a fixed schedule, whether or not anyone has the dashboard
- * open, and logs what changed. The token comes from the last successful connect and
- * is kept encrypted in the database so a restart doesn't lose it. Samsung personal
- * tokens last 24 hours, so it has to be replaced daily.
+ * open, and logs what changed. It can read with several SmartThings accounts: each
+ * linked machine is read with the first account whose token works and lists it, so
+ * accounts that see the same machines back each other up. Tokens are kept encrypted
+ * in the database so a restart doesn't lose them. Samsung personal tokens last 24
+ * hours, so each has to be replaced daily.
  */
 
 const TOKEN_PURPOSE = "laundry-poller-token/v1";
@@ -43,20 +49,30 @@ const PLAN_PAUSE_MS = 5 * 60_000;
 /** How often old usage-log rows are deleted. */
 const PRUNE_INTERVAL_MS = 60 * 60_000;
 
-interface PollerState {
-  db: DatabaseSync | null;
+/** One SmartThings account the poller reads with. */
+interface Account {
+  id: number;
+  /** An admin-given name; the token doesn't say which Samsung account it belongs to. */
+  name: string;
+  /** Null once it expired or was never stored. */
   token: string | null;
   /** When the current token was connected. It expires 24 hours after Samsung issued it, at the latest. */
   tokenSetAt: string | null;
-  /** The washers and dryers the token found when it was connected. */
-  smartThings: SmartThingsMachine[];
+  /** The washers and dryers the token found when it was connected. Kept after the token expires. */
+  machines: SmartThingsMachine[];
+  /** No requests with this token before this time (rate limit or plan). */
+  pausedUntil: number;
   /** The token whose machine names were last fetched again, so it happens once per token. */
   namesFetchedFor: string | null;
+}
+
+interface PollerState {
+  db: DatabaseSync | null;
+  accounts: Account[];
   /** The admin-edited machine list. */
   layout: AdminSlot[];
   timer: ReturnType<typeof setInterval> | null;
   latest: { states: LiveMachineState[]; at: number } | null;
-  pausedUntil: number;
   busy: boolean;
   /** Each machine's current cycle extension, keyed by kind and number. */
   extensions: Map<string, Extension>;
@@ -73,14 +89,10 @@ declare global {
 
 const state: PollerState = (globalThis.__laundryPoller ??= {
   db: null,
-  token: null,
-  tokenSetAt: null,
-  smartThings: [],
-  namesFetchedFor: null,
+  accounts: [],
   layout: unlinkedLayout(),
   timer: null,
   latest: null,
-  pausedUntil: 0,
   busy: false,
   extensions: new Map(),
   pushSender: null,
@@ -94,33 +106,56 @@ function persistentKey(): string | null {
   return isValidSessionKey(key) && key === serverKey() ? key : null;
 }
 
-async function saveToken(db: DatabaseSync) {
-  const key = persistentKey();
-  const sealed = key && state.token ? await sealText(state.token, key, TOKEN_PURPOSE) : null;
+const AccountRowSchema = z.object({
+  id: z.number(),
+  name: z.string(),
+  token: z.string().nullable(),
+  token_set_at: z.string().nullable(),
+  machines: z.string(),
+});
 
-  writeMeta(db, "token", sealed);
-  writeMeta(db, "token_set_at", sealed ? state.tokenSetAt : null);
-  writeMeta(db, "smartthings", sealed ? JSON.stringify(state.smartThings) : null);
+/** Stores one account, its token encrypted. Without a lasting key the token isn't stored, so the account comes back expired. */
+async function saveAccount(db: DatabaseSync, account: Account) {
+  const key = persistentKey();
+  const sealed = key && account.token ? await sealText(account.token, key, TOKEN_PURPOSE) : null;
+
+  db.prepare(
+    `INSERT INTO accounts (id, name, token, token_set_at, machines) VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT (id) DO UPDATE SET name = excluded.name, token = excluded.token, token_set_at = excluded.token_set_at, machines = excluded.machines`,
+  ).run(account.id, account.name, sealed, sealed ? account.tokenSetAt : null, JSON.stringify(account.machines));
 }
 
-async function loadToken(db: DatabaseSync) {
+function saveAccountSafely(account: Account) {
+  if (state.db) void saveAccount(state.db, account).catch((error) => console.error("[laundry] could not store the account:", error));
+}
+
+/** The stored accounts, with each token that is still within its 24 hours and opens with the current key. */
+async function loadAccounts(db: DatabaseSync): Promise<Account[]> {
   const key = persistentKey();
-  const sealed = readMeta(db, "token");
-  const setAt = readMeta(db, "token_set_at");
 
-  if (!key || !sealed || !setAt || Date.parse(setAt) + TOKEN_LIFETIME_MS < Date.now()) return;
+  const rows = z
+    .array(AccountRowSchema)
+    .parse(db.prepare("SELECT id, name, token, token_set_at, machines FROM accounts ORDER BY id").all());
 
-  const token = await openText(sealed, key, TOKEN_PURPOSE);
+  const accounts: Account[] = [];
 
-  if (!token) return;
+  for (const row of rows) {
+    const fresh = row.token_set_at !== null && Date.parse(row.token_set_at) + TOKEN_LIFETIME_MS >= Date.now();
+    const token = key && row.token && fresh ? await openText(row.token, key, TOKEN_PURPOSE) : null;
+    const machines = z.array(StoredMachineSchema).safeParse(JSON.parse(row.machines));
 
-  // Older versions stored numbered devices under "devices", without names.
-  const stored = readMeta(db, "smartthings") ?? readMeta(db, "devices") ?? "[]";
-  const machines = z.array(StoredMachineSchema).safeParse(JSON.parse(stored));
+    accounts.push({
+      id: row.id,
+      name: row.name,
+      token,
+      tokenSetAt: token ? row.token_set_at : null,
+      machines: machines.success ? machines.data : [],
+      pausedUntil: 0,
+      namesFetchedFor: null,
+    });
+  }
 
-  state.token = token;
-  state.tokenSetAt = setAt;
-  state.smartThings = machines.success ? machines.data : [];
+  return accounts;
 }
 
 const StoredMachineSchema = SmartThingsMachineSchema.extend({
@@ -144,23 +179,46 @@ function loadLayout(db: DatabaseSync) {
   writeLayout(db, state.layout);
 }
 
-/** Device IDs the token can read, or null when that isn't known (say, a token stored without its list). */
-function readableDevices(): Set<string> | null {
-  return state.smartThings.length > 0 ? new Set(state.smartThings.map((machine) => machine.deviceId)) : null;
+const hasToken = () => state.accounts.some((account) => account.token !== null);
+
+const lists = (account: Account, deviceId: string) => account.machines.some((machine) => machine.deviceId === deviceId);
+
+/** Can read now: has a token and isn't waiting out a rate limit. */
+const ready = (account: Account, now: number) => account.token !== null && now >= account.pausedUntil;
+
+/** One poll's work: the machines grouped by the account that reads them, and those whose only accounts are waiting. */
+interface PollPlan {
+  groups: { account: Account; devices: DeviceEntry[] }[];
+  waiting: DeviceEntry[];
 }
 
-/** The machines each poll reads. */
-const polled = (): DeviceEntry[] => polledDevices(state.layout, readableDevices());
+function plan(now: number): PollPlan {
+  const groups = new Map<Account, DeviceEntry[]>();
+  const waiting: DeviceEntry[] = [];
 
-function forgetToken(reason: OutageReason) {
-  state.token = null;
-  state.tokenSetAt = null;
-  state.latest = null;
+  for (const device of polledDevices(state.layout, null)) {
+    const reader = state.accounts.find((account) => ready(account, now) && lists(account, device.deviceId));
 
-  if (state.db) {
-    void saveToken(state.db);
-    startOutage(state.db, reason, new Date().toISOString());
+    if (reader) groups.set(reader, [...(groups.get(reader) ?? []), device]);
+    else if (state.accounts.some((account) => account.token !== null && lists(account, device.deviceId))) waiting.push(device);
   }
+
+  return { groups: [...groups].map(([account, devices]) => ({ account, devices })), waiting };
+}
+
+/** The machines the poller reads right now, across all accounts. */
+const polled = (now = Date.now()): DeviceEntry[] => plan(now).groups.flatMap((group) => group.devices);
+
+/** Drops an account's token after Samsung refused it. With no token left anywhere, the dashboard goes Offline. */
+function forgetToken(account: Account, reason: OutageReason) {
+  account.token = null;
+  account.tokenSetAt = null;
+  saveAccountSafely(account);
+
+  if (hasToken()) return;
+
+  state.latest = null;
+  logSafely((db) => startOutage(db, reason, new Date().toISOString()));
 }
 
 /** Logging problems are reported but never stop the dashboard from getting readings. */
@@ -182,9 +240,36 @@ function failureReason(status: number): OutageReason {
   return "upstream_error";
 }
 
-/** One poll. Skipped while a previous one is still running or after a rate limit. */
+/** Reads one account's machines, returning the failure instead of throwing so the other accounts still count. */
+async function readGroup(account: Account, devices: DeviceEntry[]): Promise<DeviceReading[] | UpstreamError> {
+  try {
+    return await readMachines(account.token ?? "", devices);
+  } catch (error) {
+    return error instanceof UpstreamError ? error : new UpstreamError(503);
+  }
+}
+
+/** Applies a token-wide failure to its account: forgets an expired token, pauses after a rate limit or plan error. */
+function handleFailure(account: Account, failure: UpstreamError, now: number) {
+  if (failure.status === 401) forgetToken(account, "token_expired");
+
+  if (failure.status === 429) account.pausedUntil = now + failure.retryAfter * 1000;
+
+  if (failure.status === 402) account.pausedUntil = now + PLAN_PAUSE_MS;
+}
+
+/** States from the last poll for these machines that are still fresh, so a machine whose account missed one poll doesn't flicker. */
+function carriedStates(devices: readonly DeviceEntry[], now: number): LiveMachineState[] {
+  const keys = new Set(devices.map(machineKey));
+
+  return (state.latest?.states ?? []).filter(
+    (reading) => keys.has(machineKey(reading)) && now - Date.parse(reading.checkedAt) <= SNAPSHOT_MAX_AGE_MS,
+  );
+}
+
+/** One poll. Skipped while a previous one is still running. Each account's machines are read with its own token, in parallel. */
 export async function pollOnce(now = Date.now()) {
-  if (state.busy || now < state.pausedUntil) return;
+  if (state.busy) return;
 
   const at = new Date(now).toISOString();
 
@@ -193,7 +278,7 @@ export async function pollOnce(now = Date.now()) {
     logSafely((db) => pruneLog(db, now));
   }
 
-  if (!state.token) {
+  if (!hasToken()) {
     // An outage already open (say, the token expired) keeps its reason.
     logSafely((db) => {
       if (!currentOutage(db)) startOutage(db, "no_token", at);
@@ -202,23 +287,53 @@ export async function pollOnce(now = Date.now()) {
     return;
   }
 
+  const { groups, waiting } = plan(now);
+
+  if (groups.length === 0) {
+    // Every account that could read a machine is waiting out a rate limit: keep the last reading and the open outage.
+    if (waiting.length > 0) return;
+
+    // Nothing linked that any account can read: a good poll with no machines in it.
+    state.latest = { states: [], at: now };
+    logSafely((db) => {
+      endOutage(db, at);
+      writeMeta(db, "last_poll_ok", at);
+    });
+
+    return;
+  }
+
   state.busy = true;
 
   try {
-    const devices = polled();
+    const results = await Promise.all(groups.map((group) => readGroup(group.account, group.devices)));
+    const readings: DeviceReading[] = [];
+    const missed = [...waiting];
+    let firstFailure: UpstreamError | null = null;
 
-    // Nothing linked yet: a good poll with no machines in it.
-    if (devices.length === 0) {
-      state.latest = { states: [], at: now };
-      logSafely((db) => {
-        endOutage(db, at);
-        writeMeta(db, "last_poll_ok", at);
-      });
+    results.forEach((result, i) => {
+      const group = groups[i];
+
+      if (!group) return;
+
+      if (result instanceof UpstreamError) {
+        firstFailure ??= result;
+        missed.push(...group.devices);
+        handleFailure(group.account, result, now);
+      } else {
+        readings.push(...result);
+      }
+    });
+
+    if (readings.length === 0) {
+      const failure = firstFailure ?? new UpstreamError(503);
+
+      // An expired token already logged its outage once no other token was left.
+      if (failure.status !== 401 || hasToken()) logSafely((db) => startOutage(db, failureReason(failure.status), at));
 
       return;
     }
 
-    const readings = await readMachines(state.token, devices);
     const observedAt = readings[0]?.state.checkedAt ?? at;
     const before = new Map(state.extensions);
 
@@ -227,7 +342,7 @@ export async function pollOnce(now = Date.now()) {
       readings.map((reading) => reading.state),
     );
 
-    state.latest = { states, at: Date.parse(observedAt) };
+    state.latest = { states: [...states, ...carriedStates(missed, now)], at: Date.parse(observedAt) };
 
     logSafely((db) => {
       recordReadings(db, readings, observedAt);
@@ -236,20 +351,6 @@ export async function pollOnce(now = Date.now()) {
     });
 
     notifySubscribers(states, timeIncreases(before, states), observedAt);
-  } catch (error) {
-    const failure = error instanceof UpstreamError ? error : new UpstreamError(503);
-
-    if (failure.status === 401) {
-      forgetToken("token_expired");
-
-      return;
-    }
-
-    if (failure.status === 429) state.pausedUntil = now + failure.retryAfter * 1000;
-
-    if (failure.status === 402) state.pausedUntil = now + PLAN_PAUSE_MS;
-
-    logSafely((db) => startOutage(db, failureReason(failure.status), at));
   } finally {
     state.busy = false;
   }
@@ -298,17 +399,63 @@ export function devicesFor(found: readonly FoundMachine[]): DeviceEntry[] {
   return polledDevices(autoLink(state.layout, numbered(found), knownDevices()), new Set(found.map((device) => device.deviceId)));
 }
 
+/** Why a token couldn't be adopted. */
+export class AccountError extends Error {
+  constructor(readonly code: "NO_ACCOUNT" | "TOO_MANY_ACCOUNTS") {
+    super(code);
+  }
+}
+
+/** The account a new token goes to: the given one, or a new one when no id is given. */
+function targetAccount(accountId: number | undefined, name: string | undefined): Account {
+  if (accountId !== undefined) {
+    const account = state.accounts.find((candidate) => candidate.id === accountId);
+
+    if (!account) throw new AccountError("NO_ACCOUNT");
+
+    return account;
+  }
+
+  if (state.accounts.length >= MAX_ACCOUNTS) throw new AccountError("TOO_MANY_ACCOUNTS");
+
+  const id = Math.max(0, ...state.accounts.map((account) => account.id)) + 1;
+
+  const account: Account = {
+    id,
+    name: name ?? `계정 ${id}`,
+    token: null,
+    tokenSetAt: null,
+    machines: [],
+    pausedUntil: 0,
+    namesFetchedFor: null,
+  };
+
+  state.accounts.push(account);
+
+  return account;
+}
+
 /**
  * Hands the poller a token that just connected, with the machines it found
  * (numbered, with their SmartThings names where known) and the first reading of
- * `devicesFor(found)`. Replaces any earlier token. Machines new to this server
- * are linked to the empty slots with their numbers.
+ * `devicesFor(found)`. With `accountId` it renews that account's token; without,
+ * it adds an account. Machines new to this server are linked to the empty slots
+ * with their numbers. Returns the account's id.
  */
-export async function adoptToken(token: string, found: readonly FoundMachine[], states: LiveMachineState[]) {
-  state.token = token;
-  state.tokenSetAt = new Date().toISOString();
-  state.smartThings = found.map((device) => ({ kind: device.kind, deviceId: device.deviceId, label: device.label ?? null }));
-  state.pausedUntil = 0;
+export async function adoptToken(
+  token: string,
+  found: readonly FoundMachine[],
+  states: LiveMachineState[],
+  { accountId, name }: { accountId?: number; name?: string } = {},
+): Promise<number> {
+  const account = targetAccount(accountId, name);
+
+  account.token = token;
+  account.tokenSetAt = new Date().toISOString();
+  account.machines = found.map((device) => ({ kind: device.kind, deviceId: device.deviceId, label: device.label ?? null }));
+  account.pausedUntil = 0;
+
+  if (name !== undefined) account.name = name;
 
   const linked = autoLink(state.layout, numbered(found), knownDevices());
 
@@ -317,9 +464,48 @@ export async function adoptToken(token: string, found: readonly FoundMachine[], 
     logSafely((db) => writeLayout(db, linked));
   }
 
-  state.latest = { states: applyExtensions(state.extensions, states), at: Date.now() };
+  // This account's first reading replaces what the poller had for those machines; the rest stay while fresh.
+  const now = Date.now();
+  const fresh = applyExtensions(state.extensions, states);
+  const replaced = new Set(fresh.map(machineKey));
 
-  if (state.db) await saveToken(state.db).catch((error) => console.error("[laundry] could not store the token:", error));
+  const others = (state.latest?.states ?? []).filter(
+    (reading) => !replaced.has(machineKey(reading)) && now - Date.parse(reading.checkedAt) <= SNAPSHOT_MAX_AGE_MS,
+  );
+
+  state.latest = { states: [...fresh, ...others], at: now };
+
+  if (state.db) await saveAccount(state.db, account).catch((error) => console.error("[laundry] could not store the token:", error));
+
+  return account.id;
+}
+
+/** Renames an account. False when there is no such account. */
+export function renameAccount(accountId: number, name: string): boolean {
+  const account = state.accounts.find((candidate) => candidate.id === accountId);
+
+  if (!account) return false;
+
+  account.name = name;
+  saveAccountSafely(account);
+
+  return true;
+}
+
+/** Removes an account and forgets its token. Machines only it could read show as disconnected. False when there is no such account. */
+export function removeAccount(accountId: number): boolean {
+  const index = state.accounts.findIndex((candidate) => candidate.id === accountId);
+
+  if (index < 0) return false;
+
+  state.accounts.splice(index, 1);
+  logSafely((db) => db.prepare("DELETE FROM accounts WHERE id = ?").run(accountId));
+
+  if (!hasToken()) state.latest = null;
+
+  void pollOnce();
+
+  return true;
 }
 
 /**
@@ -329,23 +515,29 @@ export async function adoptToken(token: string, found: readonly FoundMachine[], 
 export function currentReading(now = Date.now()): LiveMachineState[] | null {
   const latest = state.latest;
 
-  if (!state.timer || !state.token || !latest || now - latest.at > SNAPSHOT_MAX_AGE_MS) return null;
+  if (!state.timer || !hasToken() || !latest || now - latest.at > SNAPSHOT_MAX_AGE_MS) return null;
 
-  return [...latest.states, ...disconnectedMachines(now)];
+  return [...latest.states, ...unreadMachines(latest.states, now)];
 }
 
-/** A linked machine the current token doesn't list, shown as disconnected. */
-function disconnectedState(slot: { kind: MachineKind; id: number }, lastSeen: string | null, checkedAt: string): LiveMachineState {
+/** A linked machine with no reading, with the reason in place of a course. */
+function placeholderState(
+  slot: { kind: MachineKind; id: number },
+  status: MachineStatus,
+  course: string,
+  lastSeen: string | null,
+  checkedAt: string,
+): LiveMachineState {
   return {
     kind: slot.kind,
     id: slot.id,
-    status: "disconnected",
+    status,
     remaining: null,
     extendedMinutes: 0,
     extendedTotalMinutes: 0,
     total: null,
     progress: null,
-    course: "SmartThings에서 더 이상 읽을 수 없어요",
+    course,
     online: false,
     healthKnown: false,
     checkedAt,
@@ -357,11 +549,27 @@ function disconnectedState(slot: { kind: MachineKind; id: number }, lastSeen: st
   };
 }
 
-/** Slots linked to a device the current token no longer lists (say, someone registered it to their own account). */
-function disconnectedMachines(now: number): LiveMachineState[] {
-  const readable = readableDevices();
+/** Why a machine that some account lists has no reading: every such account's token expired, is waiting, or the read failed. */
+function unreadReason(deviceId: string, now: number): string {
+  const listing = state.accounts.filter((account) => lists(account, deviceId));
 
-  if (!readable) return [];
+  if (listing.every((account) => account.token === null)) return "SmartThings 토큰이 만료됐어요";
+
+  if (listing.every((account) => !ready(account, now))) return "SmartThings 요청이 많아 잠시 기다리는 중이에요";
+
+  return "최신 정보를 확인하지 못했어요";
+}
+
+/**
+ * Linked machines missing from the reading. A machine no account lists any more
+ * (say, someone registered it to their own account) is disconnected; one whose
+ * accounts can't read it right now is unavailable, with the reason.
+ */
+function unreadMachines(states: readonly LiveMachineState[], now: number): LiveMachineState[] {
+  const read = new Set(states.map(machineKey));
+  const missing = state.layout.filter((slot) => slot.deviceId !== null && !read.has(machineKey(slot)));
+
+  if (missing.length === 0) return [];
 
   const checkedAt = new Date(now).toISOString();
   let lastSeen = new Map<string, string>();
@@ -372,29 +580,53 @@ function disconnectedMachines(now: number): LiveMachineState[] {
     console.error("[laundry] could not read the known machines:", error);
   }
 
-  const result: LiveMachineState[] = [];
+  return missing.flatMap((slot) => {
+    const deviceId = slot.deviceId;
 
-  for (const slot of state.layout)
-    if (slot.deviceId !== null && !readable.has(slot.deviceId))
-      result.push(disconnectedState(slot, lastSeen.get(slot.deviceId) ?? null, checkedAt));
+    if (deviceId === null) return [];
 
-  return result;
+    const seen = lastSeen.get(deviceId) ?? null;
+
+    return state.accounts.some((account) => lists(account, deviceId))
+      ? [placeholderState(slot, "unavailable", unreadReason(deviceId, now), seen, checkedAt)]
+      : [placeholderState(slot, "disconnected", "SmartThings에서 더 이상 읽을 수 없어요", seen, checkedAt)];
+  });
 }
 
-/** When the token stops working at the latest: 24 hours after Samsung issued it, which was no later than when it was connected. */
+const expiresBy = (account: Account) =>
+  account.tokenSetAt ? new Date(Date.parse(account.tokenSetAt) + TOKEN_LIFETIME_MS).toISOString() : null;
+
+/** When the first connected token stops working at the latest: 24 hours after Samsung issued it, which was no later than when it was connected. */
 export function tokenExpiresBy(): string | null {
-  return state.tokenSetAt ? new Date(Date.parse(state.tokenSetAt) + TOKEN_LIFETIME_MS).toISOString() : null;
+  const times = state.accounts.flatMap((account) => {
+    const end = account.token ? expiresBy(account) : null;
+
+    return end ? [end] : [];
+  });
+
+  return times.sort()[0] ?? null;
 }
 
 /** What the server knows about its own polling, for the admin page. */
 export function pollerStatus(now = Date.now()): PollerStatus {
+  const { groups } = plan(now);
+
+  const accounts = state.accounts.map((account): AccountStatus => ({
+    id: account.id,
+    name: account.name,
+    state: account.token === null ? "expired" : now < account.pausedUntil ? "paused" : "connected",
+    tokenSetAt: account.tokenSetAt,
+    tokenExpiresBy: account.token ? expiresBy(account) : null,
+    foundCount: account.machines.length,
+    machineCount: groups.find((group) => group.account === account)?.devices.length ?? 0,
+  }));
+
   return {
-    polling: state.token !== null,
+    polling: hasToken(),
     live: currentReading(now) !== null,
     logging: state.db !== null,
-    tokenSetAt: state.tokenSetAt,
-    tokenExpiresBy: tokenExpiresBy(),
-    machineCount: state.token ? polled().length : 0,
+    machineCount: groups.reduce((sum, group) => sum + group.devices.length, 0),
+    accounts,
   };
 }
 
@@ -405,34 +637,49 @@ export const publicLayout = (): LayoutSlot[] => state.layout.map(publicSlot);
 export const adminLayout = (): AdminSlot[] => [...state.layout];
 
 /**
- * Lists the token's machines again when some have no SmartThings name, which
+ * Lists an account's machines again when some have no SmartThings name, which
  * happens for a token connected before names were kept. Once per token, so a
  * machine that really has no name doesn't cost a request on every admin visit.
  */
 export async function fetchMissingNames() {
-  const token = state.token;
+  await Promise.all(
+    state.accounts.map(async (account) => {
+      const token = account.token;
 
-  if (!token || state.namesFetchedFor === token) return;
+      if (!token || account.namesFetchedFor === token) return;
 
-  if (state.smartThings.length > 0 && state.smartThings.every((machine) => machine.label !== null)) return;
+      if (account.machines.length > 0 && account.machines.every((machine) => machine.label !== null)) return;
 
-  state.namesFetchedFor = token;
+      account.namesFetchedFor = token;
 
-  try {
-    const found = await listMachines(token);
+      try {
+        const found = await listMachines(token);
 
-    if (found.length === 0 || state.token !== token) return;
+        if (found.length === 0 || account.token !== token) return;
 
-    state.smartThings = found;
-
-    if (state.db) await saveToken(state.db);
-  } catch (error) {
-    console.error("[laundry] could not fetch the SmartThings machine names:", error);
-  }
+        account.machines = found;
+        saveAccountSafely(account);
+      } catch (error) {
+        console.error("[laundry] could not fetch the SmartThings machine names:", error);
+      }
+    }),
+  );
 }
 
-/** The washers and dryers the current token found. */
-export const smartThingsMachines = (): SmartThingsMachine[] => (state.token ? [...state.smartThings] : []);
+/** Every washer and dryer any account found, each once, with the names of the accounts that list it. */
+export function smartThingsMachines(): ListedMachine[] {
+  const byDevice = new Map<string, ListedMachine>();
+
+  for (const account of state.accounts)
+    for (const machine of account.machines) {
+      const listed = byDevice.get(machine.deviceId);
+
+      if (listed) listed.accounts.push(account.name);
+      else byDevice.set(machine.deviceId, { ...machine, accounts: [account.name] });
+    }
+
+  return [...byDevice.values()];
+}
 
 /** True when an admin marked this machine as under maintenance. */
 export const underMaintenance = (machine: { kind: MachineKind; id: number }) =>
@@ -495,7 +742,12 @@ export async function startPoller(path = databasePath()) {
         });
   });
 
-  if (db && !state.token) await loadToken(db).catch((error) => console.error("[laundry] could not load the stored token:", error));
+  if (db && state.accounts.length === 0)
+    state.accounts = await loadAccounts(db).catch((error) => {
+      console.error("[laundry] could not load the stored accounts:", error);
+
+      return [];
+    });
 
   logSafely((log) => {
     const lastOk = readMeta(log, "last_poll_ok");
@@ -518,14 +770,10 @@ export function resetPoller() {
   state.db?.close();
   Object.assign(state, {
     db: null,
-    token: null,
-    tokenSetAt: null,
-    smartThings: [],
-    namesFetchedFor: null,
+    accounts: [],
     layout: unlinkedLayout(),
     timer: null,
     latest: null,
-    pausedUntil: 0,
     busy: false,
     extensions: new Map(),
     pushSender: null,

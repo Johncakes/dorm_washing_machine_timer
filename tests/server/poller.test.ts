@@ -9,6 +9,7 @@ import { clearHealthCache } from "@/lib/server/health-cache";
 import { SESSION_KEY, SESSION_MACHINES, TOKEN, healthySamsung, mockSamsung, noSamsung } from "../helpers";
 
 const outages = (db: DatabaseSync) => db.prepare("SELECT ended_at IS NULL AS open, reason FROM outages ORDER BY id").all();
+const storedToken = (db: DatabaseSync, id: number) => db.prepare("SELECT token FROM accounts WHERE id = ?").get(id)?.token ?? null;
 const changeCount = (db: DatabaseSync) => db.prepare("SELECT COUNT(*) AS n FROM attribute_changes").get()?.n;
 
 let db: DatabaseSync;
@@ -46,7 +47,7 @@ describe("pollOnce", () => {
     expect(readMeta(db, "last_poll_ok")).not.toBeNull();
 
     // The token is stored encrypted, never as plain text.
-    const sealed = readMeta(db, "token");
+    const sealed = storedToken(db, 1);
     expect(sealed).not.toBeNull();
     expect(sealed).not.toContain(TOKEN);
   });
@@ -57,7 +58,7 @@ describe("pollOnce", () => {
     await pollOnce();
 
     expect(pollerStatus().polling).toBe(false);
-    expect(readMeta(db, "token")).toBeNull();
+    expect(storedToken(db, 1)).toBeNull();
     expect(outages(db)).toEqual([{ open: 1, reason: "token_expired" }]);
 
     // The next poll has no token, but the outage keeps saying why.

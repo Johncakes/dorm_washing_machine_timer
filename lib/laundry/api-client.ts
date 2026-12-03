@@ -13,7 +13,16 @@ import {
   PushConfigResponseSchema,
   PushStateResponseSchema,
 } from "./schemas";
-import type { AdminDevicesRequest, ApiError, LoginRequest, MachineKind, PushRequest, TokenRequest } from "./types";
+import type {
+  AccountRemove,
+  AccountRename,
+  AdminDevicesRequest,
+  ApiError,
+  LoginRequest,
+  MachineKind,
+  PushRequest,
+  TokenRequest,
+} from "./types";
 
 const TIMEOUT_MS = 18_000;
 
@@ -57,11 +66,15 @@ async function request<S extends z.ZodType>(path: string, schema: S, init: Reque
   return body.success ? { ok: true, data: body.data } : { ok: false, error: BAD_RESPONSE };
 }
 
-const postJson = (payload: LoginRequest | TokenRequest | PushRequest | Record<string, never>): RequestInit => ({
-  method: "POST",
+type Payload = LoginRequest | TokenRequest | AccountRename | AccountRemove | PushRequest | Record<string, never>;
+
+const sendJson = (method: "POST" | "PATCH" | "DELETE", payload: Payload): RequestInit => ({
+  method,
   headers: { "Content-Type": "application/json" },
   body: JSON.stringify(payload),
 });
+
+const postJson = (payload: Payload) => sendJson("POST", payload);
 
 export const laundryApi = {
   live: () => request("laundry/live", LiveResponseSchema),
@@ -78,7 +91,10 @@ export const adminApi = {
   session: () => request("admin/session", AdminSessionResponseSchema),
   login: (user: string, password: string) => request("admin/login", AdminSessionResponseSchema, postJson({ user, password })),
   logout: () => request("admin/logout", AdminSessionResponseSchema, postJson({})),
-  connectToken: (token: string) => request("admin/token", PollerStatusSchema, postJson({ token })),
+  /** Renews an account's token, or adds an account when `accountId` is left out. */
+  connectToken: (body: TokenRequest) => request("admin/token", PollerStatusSchema, postJson(body)),
+  renameAccount: (body: AccountRename) => request("admin/token", PollerStatusSchema, sendJson("PATCH", body)),
+  removeAccount: (body: AccountRemove) => request("admin/token", PollerStatusSchema, sendJson("DELETE", body)),
   status: () => request("admin/status", PollerStatusSchema),
   devices: () => request("admin/devices", AdminDevicesResponseSchema),
   saveDevices: (body: AdminDevicesRequest) =>

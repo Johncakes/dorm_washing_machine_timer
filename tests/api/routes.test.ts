@@ -229,7 +229,7 @@ describe("admin devices", () => {
     await connectToken(apiRequest("admin/token", { method: "POST", body: { token: TOKEN }, cookie }));
 
     const before = await (await devices(apiRequest("admin/devices", { cookie }))).json();
-    expect(before.smartThings).toEqual([{ kind: "washer", deviceId: DEVICE_ID, label: "device" }]);
+    expect(before.smartThings).toEqual([{ kind: "washer", deviceId: DEVICE_ID, label: "device", accounts: ["계정 1"] }]);
     expect(before.slots).toContainEqual(expect.objectContaining({ kind: "washer", id: 1, deviceId: DEVICE_ID }));
 
     const slots = before.slots
@@ -256,7 +256,7 @@ describe("admin devices", () => {
 
     const first = await (await devices(apiRequest("admin/devices", { cookie }))).json();
 
-    expect(first.smartThings).toEqual([{ kind: "washer", deviceId: DEVICE_ID, label: "device" }]);
+    expect(first.smartThings).toEqual([{ kind: "washer", deviceId: DEVICE_ID, label: "device", accounts: ["계정 1"] }]);
 
     const listCalls = () => fetch.mock.calls.filter(([url]) => String(url) === "https://api.smartthings.com/v1/devices").length;
     const calls = listCalls();

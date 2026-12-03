@@ -5,45 +5,28 @@ import { useNow } from "@/hooks/useNow";
 import { adminApi } from "@/lib/laundry/api-client";
 import { tokenWarning } from "@/lib/laundry/format";
 import { dateTime } from "@/lib/laundry/log-format";
-import type { PollerStatus } from "@/lib/laundry/types";
+import { MAX_ACCOUNTS, MAX_ACCOUNT_NAME_LENGTH } from "@/lib/laundry/schemas";
+import type { AccountStatus, PollerStatus } from "@/lib/laundry/types";
 
 const TOKEN_PAGE = "https://account.smartthings.com/tokens";
 
+const STATE_LABELS: Record<AccountStatus["state"], string> = { connected: "Live", expired: "만료", paused: "잠시 대기" };
+
+type Feedback = { message: string; success: boolean } | null;
+
 interface TokenPanelProps {
   poller: PollerStatus;
-  onConnected: () => void;
+  onChanged: () => void;
 }
 
 /**
- * The poller's SmartThings token: whether it is live, when it expires at the
- * latest, and a field for a new one. The token input is uncontrolled and cleared
- * right after submit, so the token never lives in React state.
+ * The SmartThings accounts the server reads with: each one's state, when its
+ * token expires at the latest, a field for a new token, rename and remove; then
+ * a form to add an account. Token inputs are uncontrolled and cleared right
+ * after submit, so a token never lives in React state.
  */
-export function TokenPanel({ poller, onConnected }: TokenPanelProps) {
-  const now = useNow(30_000);
-  const [feedback, setFeedback] = useState<{ message: string; success: boolean } | null>(null);
-  const [busy, setBusy] = useState(false);
-  const warning = tokenWarning(poller.tokenExpiresBy, now);
-
-  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const token = String(new FormData(form).get("token") ?? "").trim();
-    form.reset();
-
-    if (!token) return;
-
-    setBusy(true);
-    const result = await adminApi.connectToken(token);
-    setBusy(false);
-
-    if (result.ok) {
-      setFeedback({ message: `${result.data.machineCount}대 연결됨`, success: true });
-      onConnected();
-    } else {
-      setFeedback({ message: result.error.message, success: false });
-    }
-  };
+export function TokenPanel({ poller, onChanged }: TokenPanelProps) {
+  const canAdd = poller.accounts.length < MAX_ACCOUNTS;
 
   return (
     <section className="panel" aria-labelledby="token-title">
@@ -52,6 +35,96 @@ export function TokenPanel({ poller, onConnected }: TokenPanelProps) {
         <span className="status" data-state={poller.live ? "live" : "offline"}>
           <span className="status-dot" aria-hidden="true" />
           {poller.live ? "Live" : "Offline"}
+        </span>
+      </div>
+
+      {poller.accounts.length === 0 && <p className="panel-note">연결된 계정이 없어요. 아래에서 토큰을 연결해 주세요.</p>}
+
+      <ul className="accounts">
+        {poller.accounts.map((account) => (
+          <AccountItem key={account.id} account={account} onChanged={onChanged} />
+        ))}
+      </ul>
+
+      {canAdd ? (
+        <AddAccount nextNumber={poller.accounts.length + 1} onChanged={onChanged} />
+      ) : (
+        <p className="panel-note">계정은 {MAX_ACCOUNTS}개까지 연결할 수 있어요.</p>
+      )}
+
+      <a className="text-link" href={TOKEN_PAGE} target="_blank" rel="noreferrer">
+        토큰 발급
+      </a>
+    </section>
+  );
+}
+
+/** Reads a token field, then clears the form so the token isn't kept in the page. */
+function takeToken(form: HTMLFormElement): string {
+  const token = String(new FormData(form).get("token") ?? "").trim();
+  form.reset();
+
+  return token;
+}
+
+function AccountItem({ account, onChanged }: { account: AccountStatus; onChanged: () => void }) {
+  const now = useNow(30_000);
+  const [feedback, setFeedback] = useState<Feedback>(null);
+  const [busy, setBusy] = useState(false);
+  const warning = account.state === "expired" ? "토큰이 만료됐어요. 새 토큰을 연결해 주세요." : tokenWarning(account.tokenExpiresBy, now);
+  const inputId = `account-token-${account.id}`;
+
+  const run = async (work: () => Promise<{ ok: boolean; message: string }>) => {
+    setBusy(true);
+    const result = await work();
+    setBusy(false);
+    setFeedback({ message: result.message, success: result.ok });
+
+    if (result.ok) onChanged();
+  };
+
+  const renew = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const token = takeToken(event.currentTarget);
+
+    if (!token) return;
+
+    void run(async () => {
+      const result = await adminApi.connectToken({ token, accountId: account.id });
+
+      return result.ok ? { ok: true, message: "새 토큰을 연결했어요" } : { ok: false, message: result.error.message };
+    });
+  };
+
+  const rename = () => {
+    const name = window.prompt("계정 이름", account.name)?.trim();
+
+    if (!name || name === account.name) return;
+
+    void run(async () => {
+      const result = await adminApi.renameAccount({ accountId: account.id, name: name.slice(0, MAX_ACCOUNT_NAME_LENGTH) });
+
+      return result.ok ? { ok: true, message: "이름을 바꿨어요" } : { ok: false, message: result.error.message };
+    });
+  };
+
+  const remove = () => {
+    if (!window.confirm(`${account.name} 계정을 삭제할까요? 이 계정으로만 읽던 기기는 연결이 끊겨요.`)) return;
+
+    void run(async () => {
+      const result = await adminApi.removeAccount({ accountId: account.id });
+
+      return result.ok ? { ok: true, message: "" } : { ok: false, message: result.error.message };
+    });
+  };
+
+  return (
+    <li className="account">
+      <div className="account-head">
+        <h3>{account.name}</h3>
+        <span className="status" data-state={account.state === "connected" ? "live" : "offline"}>
+          <span className="status-dot" aria-hidden="true" />
+          {STATE_LABELS[account.state]}
         </span>
       </div>
 
@@ -64,28 +137,26 @@ export function TokenPanel({ poller, onConnected }: TokenPanelProps) {
       <dl className="facts">
         <div>
           <dt>연결한 시각</dt>
-          <dd>{poller.tokenSetAt ? dateTime(poller.tokenSetAt) : "—"}</dd>
+          <dd>{account.tokenSetAt ? dateTime(account.tokenSetAt) : "—"}</dd>
         </div>
         <div>
           <dt>늦어도 만료</dt>
-          <dd>{poller.tokenExpiresBy ? dateTime(poller.tokenExpiresBy) : "—"}</dd>
+          <dd>{account.tokenExpiresBy ? dateTime(account.tokenExpiresBy) : "—"}</dd>
         </div>
         <div>
-          <dt>기기</dt>
-          <dd>{poller.machineCount}대</dd>
-        </div>
-        <div>
-          <dt>기록</dt>
-          <dd>{poller.logging ? "저장 중" : "저장 안 됨"}</dd>
+          <dt>읽는 기기</dt>
+          <dd>
+            {account.machineCount}대 / 찾은 기기 {account.foundCount}대
+          </dd>
         </div>
       </dl>
 
-      <form className="connect-form" onSubmit={handleSubmit}>
-        <label className="visually-hidden" htmlFor="samsung-token">
-          새 SmartThings 토큰
+      <form className="connect-form" onSubmit={renew}>
+        <label className="visually-hidden" htmlFor={inputId}>
+          {account.name} 새 SmartThings 토큰
         </label>
         <input
-          id="samsung-token"
+          id={inputId}
           name="token"
           type="password"
           required
@@ -96,15 +167,86 @@ export function TokenPanel({ poller, onConnected }: TokenPanelProps) {
           placeholder="새 토큰"
         />
         <button className="primary" type="submit" disabled={busy}>
-          {busy ? "확인 중…" : "연결"}
+          {busy ? "확인 중…" : "갱신"}
         </button>
       </form>
+
+      <div className="account-actions">
+        <button type="button" className="text-button" onClick={rename} disabled={busy}>
+          이름 바꾸기
+        </button>
+        <button type="button" className="text-button" onClick={remove} disabled={busy}>
+          계정 삭제
+        </button>
+      </div>
+
       <p className={`feedback${feedback?.success ? " success" : ""}`} role="status" aria-live="polite">
         {feedback?.message}
       </p>
-      <a className="text-link" href={TOKEN_PAGE} target="_blank" rel="noreferrer">
-        토큰 발급
-      </a>
-    </section>
+    </li>
+  );
+}
+
+function AddAccount({ nextNumber, onChanged }: { nextNumber: number; onChanged: () => void }) {
+  const [feedback, setFeedback] = useState<Feedback>(null);
+  const [busy, setBusy] = useState(false);
+
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const name = String(new FormData(form).get("name") ?? "").trim();
+    const token = takeToken(form);
+
+    if (!token) return;
+
+    setBusy(true);
+    const result = await adminApi.connectToken({ token, ...(name && { name: name.slice(0, MAX_ACCOUNT_NAME_LENGTH) }) });
+    setBusy(false);
+
+    if (result.ok) {
+      setFeedback({ message: "계정을 추가했어요", success: true });
+      onChanged();
+    } else {
+      setFeedback({ message: result.error.message, success: false });
+    }
+  };
+
+  return (
+    <form className="add-account" onSubmit={handleSubmit}>
+      <h3>계정 추가</h3>
+      <label className="visually-hidden" htmlFor="new-account-name">
+        계정 이름
+      </label>
+      <input
+        id="new-account-name"
+        name="name"
+        type="text"
+        autoComplete="off"
+        maxLength={MAX_ACCOUNT_NAME_LENGTH}
+        placeholder={`이름 (비우면 계정 ${nextNumber})`}
+      />
+      <div className="connect-form">
+        <label className="visually-hidden" htmlFor="new-account-token">
+          새 계정의 SmartThings 토큰
+        </label>
+        <input
+          id="new-account-token"
+          name="token"
+          type="password"
+          required
+          autoComplete="off"
+          spellCheck={false}
+          autoCapitalize="none"
+          maxLength={2048}
+          placeholder="토큰"
+        />
+        <button className="primary" type="submit" disabled={busy}>
+          {busy ? "확인 중…" : "연결"}
+        </button>
+      </div>
+      <p className={`feedback${feedback?.success ? " success" : ""}`} role="status" aria-live="polite">
+        {feedback?.message}
+      </p>
+    </form>
   );
 }

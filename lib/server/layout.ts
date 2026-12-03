@@ -198,7 +198,7 @@ export function applyLayoutEdit(
       const unchanged = byKey.get(key)?.deviceId === edit.deviceId;
 
       // A device the token doesn't list can only stay where it already was.
-      if (!listed && !unchanged) return fail("지금 토큰에 없는 기기는 다른 칸으로 옮길 수 없어요.");
+      if (!listed && !unchanged) return fail("지금 어느 계정에도 없는 기기는 다른 칸으로 옮길 수 없어요.");
 
       if (listed && listed.kind !== edit.kind) return fail("세탁기에는 세탁기만, 건조기에는 건조기만 연결할 수 있어요.");
     }
