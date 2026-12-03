@@ -14,8 +14,13 @@ import { Brand } from "./Brand";
 import { MachineCard } from "./MachineCard";
 import { MachineDetail } from "./MachineDetail";
 import { useHourCycle } from "@/hooks/useHourCycle";
+import { FeedbackIcon } from "./icons";
 import { SettingsButton } from "./Settings";
 import type { MachineKind } from "@/lib/laundry/types";
+
+/** The Google Form residents send feedback with. */
+const FEEDBACK_URL =
+  "https://docs.google.com/forms/d/e/1FAIpQLSc1IkA9y21j9BMraIJJg3wlVq27Vd47HcJ2MF3ATIXXAZoBNA/viewform?usp=publish-editor";
 
 /** One screen: each area answers "what's free?" first, then shows every machine. */
 export function LaundryDashboard() {
@@ -52,6 +57,17 @@ export function LaundryDashboard() {
             <span className="status-dot" aria-hidden="true" />
             {board.live ? "Live" : "Offline"}
           </Link>
+          <a
+            className="feedback-link"
+            href={FEEDBACK_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="피드백 보내기 (새 창)"
+            onClick={() => track("feedback-open", {})}
+          >
+            <FeedbackIcon />
+            피드백
+          </a>
           <SettingsButton />
         </div>
       </header>

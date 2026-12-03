@@ -30,6 +30,20 @@ export function CloseIcon() {
 }
 
 /** Cogwheel: display settings. */
+/** Speech bubble: send feedback. */
+export function FeedbackIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M20 12.5a7.5 7.5 0 0 1-11 6.6L4 20.5l1.4-4.6A7.5 7.5 0 1 1 20 12.5Z"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 export function CogIcon() {
   return (
     <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
