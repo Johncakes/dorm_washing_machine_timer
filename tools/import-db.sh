@@ -48,7 +48,8 @@ cd /srv/laundry
 chmod 644 "$REMOTE_DIR/laundry.db"
 
 sudo docker compose stop app
-sudo docker compose run --rm --no-deps -v "$REMOTE_DIR:/in:ro" --entrypoint sh app -c '
+# -T: this script itself arrives on stdin, which the container must not read.
+sudo docker compose run --rm -T --no-deps -v "$REMOTE_DIR:/in:ro" --entrypoint sh app -c '
   set -e
   stamp=$(date -u +%Y%m%dT%H%M%SZ)
   for f in laundry.db laundry.db-wal laundry.db-shm; do
