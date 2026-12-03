@@ -83,15 +83,20 @@ export function apiRequest(
     cookie,
     origin = ORIGIN,
     base = ORIGIN,
+    forwardedFor,
   }: {
     method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
     body?: unknown;
     cookie?: string;
     origin?: string;
     base?: string;
+    /** The client address a proxy in front would report. */
+    forwardedFor?: string;
   } = {},
 ): Request {
   const headers = new Headers({ host: new URL(base).host });
+
+  if (forwardedFor) headers.set("x-forwarded-for", forwardedFor);
 
   if (cookie) headers.set("cookie", cookie);
 

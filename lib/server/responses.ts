@@ -25,14 +25,47 @@ export function apiError(
 }
 
 /**
+ * The body as text, or null once it passes `maxBytes`. Stops reading there, so a huge
+ * body is never held in memory, and refuses at once one that declares it is too big.
+ */
+async function readLimitedText(request: Request, maxBytes: number): Promise<string | null> {
+  if (Number(request.headers.get("content-length") ?? 0) > maxBytes) return null;
+
+  if (!request.body) return "";
+
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+
+  for (;;) {
+    const { done, value } = await reader.read();
+
+    if (done) break;
+
+    size += value.byteLength;
+
+    if (size > maxBytes) {
+      await reader.cancel();
+
+      return null;
+    }
+
+    chunks.push(value);
+  }
+
+  return Buffer.concat(chunks).toString("utf8");
+}
+
+/**
  * Reads a JSON body of at most `maxLength` characters and parses it with `schema`.
  * Returns null for anything too long, not JSON, or the wrong shape.
  */
 export async function readJsonBody<S extends z.ZodType>(request: Request, schema: S, maxLength = 4096): Promise<z.infer<S> | null> {
   try {
-    const text = await request.text();
+    // A UTF-8 character takes at most 4 bytes, so this byte cap never cuts off an allowed body.
+    const text = await readLimitedText(request, maxLength * 4);
 
-    if (text.length > maxLength) return null;
+    if (text === null || text.length > maxLength) return null;
 
     const body = schema.safeParse(JSON.parse(text));
 

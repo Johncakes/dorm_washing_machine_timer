@@ -4,6 +4,7 @@ import webpush from "web-push";
 import { z } from "zod";
 import { KIND_LABELS } from "@/lib/laundry/format";
 import type { LiveMachineState, PushMachine, PushSubscriptionJson } from "@/lib/laundry/types";
+import { SlidingWindow } from "./rate-limit";
 
 /**
  * Web Push for "this machine finished". A browser asks for a notification for a
@@ -84,6 +85,37 @@ export function addSubscription(db: DatabaseSync, subscription: PushSubscription
     `INSERT INTO push_subscriptions (endpoint, kind, number, p256dh, auth, created_at) VALUES (?, ?, ?, ?, ?, ?)
      ON CONFLICT (endpoint, kind, number) DO UPDATE SET p256dh = excluded.p256dh, auth = excluded.auth, created_at = excluded.created_at`,
   ).run(subscription.endpoint, machine.kind, machine.id, subscription.keys.p256dh, subscription.keys.auth, at);
+}
+
+/** Sign-ups one client may make in ten minutes; a person sets a handful, a script many. */
+const SIGNUPS_PER_CLIENT = 20;
+const SIGNUP_WINDOW_MS = 10 * 60_000;
+
+/** Browsers that may wait on one machine at once, so fake sign-ups can't pile up sends for one cycle. */
+export const MAX_SUBSCRIBERS_PER_MACHINE = 30;
+
+const signups = new SlidingWindow(SIGNUPS_PER_CLIENT, SIGNUP_WINDOW_MS);
+
+export const signupLimitReached = (client: string, now = Date.now()) => signups.isFull(client, now);
+
+export function recordSignup(client: string, now = Date.now()) {
+  signups.add(client, now);
+}
+
+/** Test helper. */
+export function resetSignupLimit() {
+  signups.clear();
+}
+
+/** How many other browsers wait on `machine`, leaving out `endpoint` itself. */
+export function otherSubscribers(db: DatabaseSync, machine: PushMachine, endpoint: string): number {
+  return z
+    .object({ n: z.number() })
+    .parse(
+      db
+        .prepare("SELECT COUNT(*) AS n FROM push_subscriptions WHERE kind = ? AND number = ? AND endpoint != ?")
+        .get(machine.kind, machine.id, endpoint),
+    ).n;
 }
 
 export function removeSubscription(db: DatabaseSync, endpoint: string, machine: PushMachine) {

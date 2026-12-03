@@ -2,6 +2,7 @@ import "server-only";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { openText, sealText } from "./crypto";
+import { SlidingWindow } from "./rate-limit";
 
 /**
  * Admin sign-in for the log page and token management. One account, set with
@@ -50,45 +51,69 @@ export function checkCredentials(expected: Credentials, user: string, password: 
 }
 
 // --- Failed sign-in throttle ------------------------------------------------
-// There is one account, so failures are counted globally.
+// Counted per client, so someone guessing from one address can't lock the admin
+// out everywhere. A looser cap over all clients still slows guessing spread over
+// many addresses.
 
 const MAX_FAILURES = 5;
+const MAX_FAILURES_ALL_CLIENTS = 50;
 const FAILURE_WINDOW_MS = 10 * 60_000;
 const LOCKOUT_MS = 5 * 60_000;
 
+/** The lock key for the cap over all clients; no client address looks like this. */
+const ALL_CLIENTS = "*";
+
 interface Throttle {
-  failures: number[];
-  lockedUntil: number;
+  failures: SlidingWindow;
+  allFailures: SlidingWindow;
+  /** Lock end per client, and for ALL_CLIENTS. Expired entries are dropped as they are seen. */
+  lockedUntil: Map<string, number>;
 }
 
 declare global {
   var __laundryAdminThrottle: Throttle | undefined;
 }
 
-const throttle: Throttle = (globalThis.__laundryAdminThrottle ??= { failures: [], lockedUntil: 0 });
+const throttle: Throttle = (globalThis.__laundryAdminThrottle ??= {
+  failures: new SlidingWindow(MAX_FAILURES, FAILURE_WINDOW_MS),
+  allFailures: new SlidingWindow(MAX_FAILURES_ALL_CLIENTS, FAILURE_WINDOW_MS),
+  lockedUntil: new Map(),
+});
 
-/** Seconds until sign-in is allowed again, or 0. */
-export function lockoutSeconds(now = Date.now()): number {
-  return Math.max(0, Math.ceil((throttle.lockedUntil - now) / 1000));
+function secondsLeft(key: string, now: number): number {
+  const until = throttle.lockedUntil.get(key) ?? 0;
+
+  if (until <= now) throttle.lockedUntil.delete(key);
+
+  return Math.max(0, Math.ceil((until - now) / 1000));
 }
 
-export function recordFailure(now = Date.now()) {
-  throttle.failures = [...throttle.failures.filter((at) => now - at < FAILURE_WINDOW_MS), now];
+/** Seconds until `client` may try signing in again, or 0. */
+export function lockoutSeconds(client: string, now = Date.now()): number {
+  return Math.max(secondsLeft(client, now), secondsLeft(ALL_CLIENTS, now));
+}
 
-  if (throttle.failures.length >= MAX_FAILURES) {
-    throttle.lockedUntil = now + LOCKOUT_MS;
-    throttle.failures = [];
+export function recordFailure(client: string, now = Date.now()) {
+  if (throttle.failures.add(client, now) >= MAX_FAILURES) {
+    throttle.lockedUntil.set(client, now + LOCKOUT_MS);
+    throttle.failures.forget(client);
+  }
+
+  if (throttle.allFailures.add(ALL_CLIENTS, now) >= MAX_FAILURES_ALL_CLIENTS) {
+    throttle.lockedUntil.set(ALL_CLIENTS, now + LOCKOUT_MS);
+    throttle.allFailures.clear();
   }
 }
 
-export function recordSuccess() {
-  throttle.failures = [];
+export function recordSuccess(client: string) {
+  throttle.failures.forget(client);
 }
 
 /** Test helper. */
 export function resetThrottle() {
-  throttle.failures = [];
-  throttle.lockedUntil = 0;
+  throttle.failures.clear();
+  throttle.allFailures.clear();
+  throttle.lockedUntil.clear();
 }
 
 // --- Cookie -----------------------------------------------------------------

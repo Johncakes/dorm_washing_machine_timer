@@ -1,5 +1,13 @@
 # Production: the app behind Caddy, which serves HTTPS on ports 80 and 443.
 # Needs a .env file next to this one with SITE_HOST and the LAUNDRY_* secrets (see .env.example).
+
+# Docker keeps every log line by default; keep at most 3 × 10 MB per container.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+
 services:
   app:
     # Built by GitHub Actions for each commit on main; tools/server-deploy.sh sets IMAGE_TAG.
@@ -16,6 +24,11 @@ services:
     volumes:
       - laundry-data:/data
     restart: unless-stopped
+    logging: *logging
+    # The app needs no Linux privileges; capped so a runaway can't take the shared server's memory.
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 512m
 
   caddy:
     image: caddy:2
@@ -34,6 +47,11 @@ services:
     depends_on:
       - app
     restart: unless-stopped
+    logging: *logging
+    # Only binding ports 80 and 443 needs a privilege.
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: [no-new-privileges:true]
 
 volumes:
   laundry-data:

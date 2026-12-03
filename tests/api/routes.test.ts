@@ -159,6 +159,23 @@ describe("admin sign-in", () => {
     expect(Number(locked.headers.get("retry-after"))).toBeGreaterThan(0);
   });
 
+  it("locks only the client that kept guessing", async () => {
+    const wrongFrom = (client: string) =>
+      login(apiRequest("admin/login", { method: "POST", body: { ...ADMIN, password: "nope" }, forwardedFor: client }));
+
+    for (let i = 0; i < 5; i++) await wrongFrom("203.0.113.7");
+
+    expect((await login(apiRequest("admin/login", { method: "POST", body: ADMIN, forwardedFor: "203.0.113.7" }))).status).toBe(429);
+    expect((await login(apiRequest("admin/login", { method: "POST", body: ADMIN, forwardedFor: "198.51.100.2" }))).status).toBe(200);
+  });
+
+  it("locks everyone after many failures spread over many clients", async () => {
+    for (let i = 0; i < 50; i++)
+      await login(apiRequest("admin/login", { method: "POST", body: { ...ADMIN, password: "nope" }, forwardedFor: `203.0.113.${i}` }));
+
+    expect((await login(apiRequest("admin/login", { method: "POST", body: ADMIN, forwardedFor: "198.51.100.2" }))).status).toBe(429);
+  });
+
   it("refuses sign-in when no admin account is configured", async () => {
     vi.stubEnv("LAUNDRY_ADMIN_PASSWORD", "");
     const response = await login(apiRequest("admin/login", { method: "POST", body: ADMIN }));
@@ -309,6 +326,39 @@ describe("machine history", () => {
     expect((await history(apiRequest("laundry/history?kind=washer&id=100"))).status).toBe(404);
     expect((await history(apiRequest("laundry/history?kind=washer"))).status).toBe(404);
     expect(fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe("machine history cache", () => {
+  it("answers again from the log once something new is logged", async () => {
+    healthySamsung();
+    await startPoller(":memory:");
+    await adoptToken(TOKEN, SESSION_MACHINES, []);
+    await pollOnce();
+
+    const first = await (await history(apiRequest("laundry/history?kind=washer&id=1"))).json();
+    const again = await (await history(apiRequest("laundry/history?kind=washer&id=1"))).json();
+
+    expect(again).toEqual(first);
+    expect(first.cycles).toHaveLength(1);
+
+    // The machine finishes: the next answer must include that, not the cached one.
+    healthySamsung({
+      components: {
+        main: {
+          "samsungce.washerOperatingState": {
+            operatingState: { value: "ready" },
+            remainingTime: { value: 0 },
+            washerJobPhase: { value: "finish" },
+          },
+        },
+      },
+    });
+    await pollOnce(Date.now() + 60_000);
+
+    const after = await (await history(apiRequest("laundry/history?kind=washer&id=1"))).json();
+
+    expect(after.cycles[0].outcome).not.toBe(first.cycles[0].outcome);
   });
 });
 

@@ -1,6 +1,32 @@
 # Gets a Let's Encrypt certificate for SITE_HOST and passes requests to the app.
 # Caddy forwards the original Host and sets X-Forwarded-Proto, which the app's guard relies on.
+# It also replaces any X-Forwarded-For a client sends with the address it connected from,
+# which the app's per-client limits rely on.
 {$SITE_HOST} {
 	encode zstd gzip
+
+	# The app's JSON bodies are a few KB; anything bigger is refused before it reaches the app.
+	request_body {
+		max_size 64KB
+	}
+
+	# defer: applied as the response goes out, so it also replaces or removes what the app sent.
+	header {
+		defer
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+		# 'unsafe-inline' scripts: Next's inline page data and the theme boot script. The only
+		# outside origins are Umami's tracker (cloud) and where it sends (gateway). No eval:
+		# Zod probes for it once and falls back, which shows as a harmless console violation.
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' https://cloud.umami.is; connect-src 'self' https://cloud.umami.is https://gateway.umami.is; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
+		-Via
+		-X-Nextjs-Cache
+		-X-Nextjs-Prerender
+		-X-Nextjs-Stale-Time
+	}
+
 	reverse_proxy app:3000
 }
