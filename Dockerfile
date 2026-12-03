@@ -10,6 +10,9 @@ COPY . .
 # Link previews need the public address at build time (see app/layout.tsx).
 ARG LAUNDRY_PUBLIC_URL=""
 ENV LAUNDRY_PUBLIC_URL=$LAUNDRY_PUBLIC_URL
+# Umami Cloud usage stats; empty leaves the tracker out (see components/Analytics.tsx).
+ARG UMAMI_WEBSITE_ID=""
+ENV UMAMI_WEBSITE_ID=$UMAMI_WEBSITE_ID
 RUN npm run build
 
 FROM node:24-slim

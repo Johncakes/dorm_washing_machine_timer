@@ -1,25 +1,11 @@
 import type { Metadata } from "next";
 import { THEME_BOOT_SCRIPT } from "@/lib/laundry/theme";
+import { publicUrl } from "@/lib/server/site";
 import { Providers } from "./providers";
 import "./globals.css";
 
 const TITLE = "경기푸른미래관 세탁 모니터링";
 const DESCRIPTION = "세탁기·건조기 상태와 남은 시간";
-
-/**
- * The public address link previews point at (og:image must be absolute): LAUNDRY_PUBLIC_URL,
- * else https:// plus the first LAUNDRY_ALLOWED_HOSTS name, else none.
- */
-function publicUrl(): URL | undefined {
-  const host = process.env.LAUNDRY_ALLOWED_HOSTS?.split(",")[0]?.trim();
-  const value = process.env.LAUNDRY_PUBLIC_URL?.trim() || (host ? `https://${host}` : "");
-
-  try {
-    return value ? new URL(value) : undefined;
-  } catch {
-    return undefined;
-  }
-}
 
 export const metadata: Metadata = {
   metadataBase: publicUrl(),

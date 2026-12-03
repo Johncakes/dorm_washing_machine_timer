@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { InstallGuide } from "./InstallGuide";
 import type { PushAlerts } from "@/hooks/usePushAlerts";
+import { track } from "@/lib/laundry/analytics";
 import { alertOffer, machineKey } from "@/lib/laundry/push";
 import { historyQuery } from "@/lib/laundry/queries";
 import {
@@ -251,7 +252,12 @@ function AlertToggle({ machine, kind, alerts, install }: AlertToggleProps) {
         aria-haspopup={install ? "dialog" : undefined}
         aria-label={`${name} ${waiting ? "알림 끄기" : "끝나면 알림 받기"}`}
         disabled={!install && alerts.busy}
-        onClick={() => (install ? setGuideOpen(true) : void alerts.toggle({ kind, id: machine.id }))}
+        onClick={() => {
+          if (!install) return void alerts.toggle({ kind, id: machine.id });
+
+          setGuideOpen(true);
+          track("install-guide", {});
+        }}
       >
         <span className="alert-toggle-pill">
           <BellIcon filled={waiting} />

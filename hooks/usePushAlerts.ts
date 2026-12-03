@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useSyncExternalStore } from "react";
+import { track } from "@/lib/laundry/analytics";
 import { pushApi } from "@/lib/laundry/api-client";
 import { machineKey, pushSupport, type PushSupport, toKeyBytes } from "@/lib/laundry/push";
 import { ApiRequestError, pushConfigQuery, queryKeys, unwrap } from "@/lib/laundry/queries";
@@ -120,7 +121,13 @@ export function usePushAlerts(): PushAlerts {
 
   const mutation = useMutation({
     mutationFn: (machine: PushMachine) => toggleAlert(machine, waiting),
-    onSuccess: (machines) => queryClient.setQueryData(queryKeys.pushWaiting, machines),
+    onSuccess: (machines, machine) => {
+      queryClient.setQueryData(queryKeys.pushWaiting, machines);
+
+      const on = machines.some((entry) => machineKey(entry) === machineKey(machine));
+
+      track(on ? "alert-on" : "alert-off", { kind: machine.kind });
+    },
   });
 
   const { mutateAsync } = mutation;

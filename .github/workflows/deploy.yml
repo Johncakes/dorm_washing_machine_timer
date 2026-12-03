@@ -52,7 +52,9 @@ jobs:
           platforms: linux/arm64
           push: true
           tags: ${{ env.IMAGE }}:${{ github.sha }}
-          build-args: LAUNDRY_PUBLIC_URL=${{ vars.LAUNDRY_PUBLIC_URL }}
+          build-args: |
+            LAUNDRY_PUBLIC_URL=${{ vars.LAUNDRY_PUBLIC_URL }}
+            UMAMI_WEBSITE_ID=${{ vars.UMAMI_WEBSITE_ID }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 

@@ -22,17 +22,24 @@ self.addEventListener("push", (event) => {
   );
 });
 
-// Tapping the notification focuses an open dashboard, or opens one.
+// Tapping the notification focuses an open dashboard, or opens one. Either way the
+// page learns it came from a notification, for the usage count (hooks/useOpenEvents.ts).
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
 
-  const url = new URL(event.notification.data?.url || "/", self.location.origin).href;
+  const url = new URL(event.notification.data?.url || "/", self.location.origin);
+
+  url.searchParams.set("from", "push");
 
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windows) => {
       const open = windows.find((client) => client.url.startsWith(self.location.origin));
 
-      return open ? open.focus() : self.clients.openWindow(url);
+      if (!open) return self.clients.openWindow(url.href);
+
+      open.postMessage({ type: "laundry-notification-click" });
+
+      return open.focus();
     }),
   );
 });

@@ -85,12 +85,13 @@ npm run gen-vapid >> .env.local   # VAPID 키 한 쌍 생성 (최초 1회)
 
 필요한 저장소 설정:
 
-| 이름                 | 종류     | 값                                           |
-| -------------------- | -------- | -------------------------------------------- |
-| `DEPLOY_SSH_KEY`     | Secret   | 배포 전용 SSH 개인 키                        |
-| `DEPLOY_KNOWN_HOSTS` | Variable | 서버의 호스트 키(`known_hosts` 형식)         |
-| `DEPLOY_TARGET`      | Variable | `사용자@서버주소`                            |
-| `LAUNDRY_PUBLIC_URL` | Variable | 사이트 주소(링크 미리보기용, 빌드할 때 읽음) |
+| 이름                 | 종류     | 값                                                                   |
+| -------------------- | -------- | -------------------------------------------------------------------- |
+| `DEPLOY_SSH_KEY`     | Secret   | 배포 전용 SSH 개인 키                                                |
+| `DEPLOY_KNOWN_HOSTS` | Variable | 서버의 호스트 키(`known_hosts` 형식)                                 |
+| `DEPLOY_TARGET`      | Variable | `사용자@서버주소`                                                    |
+| `LAUNDRY_PUBLIC_URL` | Variable | 사이트 주소(링크 미리보기용, 빌드할 때 읽음)                         |
+| `UMAMI_WEBSITE_ID`   | Variable | Umami Cloud 웹사이트 ID(사용 통계, 빌드할 때 읽음, 비우면 통계 없음) |
 
 ghcr.io 패키지는 서버가 로그인 없이 받을 수 있도록 공개(Public)로 둡니다. 비밀 값은 이미지에 들어가지 않고 서버의 `.env`에만 있습니다.
 
