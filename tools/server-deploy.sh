@@ -51,6 +51,8 @@ fi
 
 echo "==> Restarting"
 sudo docker compose up -d --remove-orphans
+# Caddy reads the Caddyfile only at start, and a changed Caddyfile alone doesn't restart it.
+sudo docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile
 
 echo "==> Waiting for the app"
 for _ in $(seq 30); do

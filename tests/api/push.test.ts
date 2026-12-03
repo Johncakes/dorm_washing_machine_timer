@@ -3,7 +3,8 @@ import webpush from "web-push";
 import { GET as pushConfig, POST as push } from "@/app/api/laundry/push/route";
 import type { PushRequest } from "@/lib/laundry/types";
 import { clearHealthCache } from "@/lib/server/health-cache";
-import { adoptToken, pollOnce, resetPoller, startPoller } from "@/lib/server/poller";
+import { adoptToken, pollOnce, resetPoller, startPoller, usageLog } from "@/lib/server/poller";
+import { MAX_SUBSCRIBERS_PER_MACHINE, addSubscription, resetSignupLimit } from "@/lib/server/push";
 import { SESSION_KEY, SESSION_MACHINES, TOKEN, apiRequest, healthySamsung } from "../helpers";
 
 const KEYS = webpush.generateVAPIDKeys();
@@ -23,6 +24,7 @@ beforeEach(async () => {
   vi.stubEnv("LAUNDRY_VAPID_PRIVATE_KEY", KEYS.privateKey);
   vi.stubEnv("LAUNDRY_VAPID_SUBJECT", "mailto:admin@example.com");
   clearHealthCache();
+  resetSignupLimit();
   resetPoller();
   healthySamsung();
   await startPoller(":memory:");
@@ -70,6 +72,48 @@ describe("POST /api/laundry/push", () => {
     expect((await response.json()).code).toBe("PUSH_BAD_SUBSCRIPTION");
     expect((await post({ action: "list", endpoint: "http://fcm.googleapis.com/x" })).status).toBe(400);
     expect((await post({ action: "nope" })).status).toBe(400);
+  });
+
+  it("limits how many sign-ups one client makes", async () => {
+    await pollOnce();
+
+    const signUp = (n: number, client: string) =>
+      push(
+        apiRequest("laundry/push", {
+          method: "POST",
+          forwardedFor: client,
+          body: { action: "subscribe", subscription: { ...SUBSCRIPTION, endpoint: `${SUBSCRIPTION.endpoint}-${n}` }, machine: WASHER_1 },
+        }),
+      );
+
+    for (let n = 0; n < 20; n++) expect((await signUp(n, "203.0.113.7")).status).toBe(200);
+
+    const refused = await signUp(20, "203.0.113.7");
+
+    expect(refused.status).toBe(429);
+    expect((await refused.json()).code).toBe("RATE_LIMIT");
+    expect((await signUp(21, "198.51.100.2")).status).toBe(200);
+  });
+
+  it("caps how many browsers wait on one machine, but lets one already waiting renew", async () => {
+    await pollOnce();
+
+    const db = usageLog()!;
+
+    for (let n = 0; n < MAX_SUBSCRIBERS_PER_MACHINE; n++)
+      addSubscription(db, { ...SUBSCRIPTION, endpoint: `${SUBSCRIPTION.endpoint}-${n}` }, WASHER_1, new Date().toISOString());
+
+    const full = await post({ action: "subscribe", subscription: SUBSCRIPTION, machine: WASHER_1 });
+
+    expect(full.status).toBe(429);
+
+    const renewed = await post({
+      action: "subscribe",
+      subscription: { ...SUBSCRIPTION, endpoint: `${SUBSCRIPTION.endpoint}-0` },
+      machine: WASHER_1,
+    });
+
+    expect(renewed.status).toBe(200);
   });
 
   it("says push is unavailable without VAPID keys", async () => {

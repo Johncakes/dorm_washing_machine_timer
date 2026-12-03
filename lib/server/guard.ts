@@ -20,6 +20,8 @@ export function allowedHosts(env: string | undefined = process.env.LAUNDRY_ALLOW
 
 export interface RequestContext {
   secure: boolean;
+  /** Who is asking, for per-client limits: see clientAddress. */
+  client: string;
   /** Encrypts the admin cookie and the stored token. */
   sessionKey: string;
 }
@@ -49,6 +51,16 @@ const requestHost = (request: Request) => (request.headers.get("host") ?? new UR
 
 function isAllowedHost(request: Request): boolean {
   return allowedHosts().has(requestHost(request).replace(/:\d+$/, ""));
+}
+
+/**
+ * The client's address as the proxy in front saw it. Caddy replaces any
+ * X-Forwarded-For a client sends with the address it connected from, and proxies
+ * that append put the address they saw last, so the rightmost entry is the one to
+ * trust. Without a proxy (local use) every request counts as one client.
+ */
+export function clientAddress(request: Request): string {
+  return request.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim() || "local";
 }
 
 /** Where the browser thinks it is talking to. */
@@ -92,5 +104,5 @@ export function guard(request: Request, { mutation = false } = {}): Response | R
       return apiError("CONTENT_TYPE", "올바르지 않은 요청이에요.", 415);
   }
 
-  return { secure, sessionKey: key };
+  return { secure, client: clientAddress(request), sessionKey: key };
 }

@@ -327,24 +327,33 @@ export interface UsageLog {
   outages: Outage[];
 }
 
-export function readUsageLog(db: DatabaseSync, since: string): UsageLog {
-  const machines = z.array(MachineRowSchema).parse(db.prepare("SELECT device_id, kind, number FROM machines").all());
-  const placeholders = CYCLE_ATTRIBUTES.map(() => "?").join(", ");
+type MachineRow = z.infer<typeof MachineRowSchema>;
 
-  // State before `since` decides whether a cycle was already going, so the whole history is read.
-  const changes = z
+/**
+ * The logged changes the cycle logic reads, oldest first: of `deviceIds` only (through
+ * the (device_id, observed_at) index), or of every device when it is null. State before
+ * the window decides whether a cycle was already going, so the whole kept history is read.
+ */
+function readChanges(db: DatabaseSync, deviceIds: readonly string[] | null) {
+  const attributes = `attribute IN (${CYCLE_ATTRIBUTES.map(() => "?").join(", ")})`;
+  const where = deviceIds ? `device_id IN (${deviceIds.map(() => "?").join(", ")}) AND ${attributes}` : attributes;
+
+  return z
     .array(ChangeRowSchema)
     .parse(
       db
         .prepare(
-          `SELECT device_id, capability, attribute, value, samsung_at, observed_at FROM attribute_changes WHERE attribute IN (${placeholders}) ORDER BY id`,
+          `SELECT device_id, capability, attribute, value, samsung_at, observed_at FROM attribute_changes WHERE ${where} ORDER BY id`,
         )
-        .all(...CYCLE_ATTRIBUTES),
+        .all(...(deviceIds ?? []), ...CYCLE_ATTRIBUTES),
     );
+}
 
+/** The cycles of `machines` that started at or after `since` or are still going, newest first. */
+function cyclesOf(machines: readonly MachineRow[], changes: ReturnType<typeof readChanges>, since: string): Cycle[] {
   const byDevice = Map.groupBy(changes, (change) => change.deviceId);
 
-  const cycles = machines
+  return machines
     .flatMap((machine) =>
       cyclesFor(
         { kind: machine.kind, id: machine.number },
@@ -353,6 +362,10 @@ export function readUsageLog(db: DatabaseSync, since: string): UsageLog {
     )
     .filter((cycle) => cycle.startedAt >= since || cycle.endedAt === null)
     .sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+}
+
+export function readUsageLog(db: DatabaseSync, since: string): UsageLog {
+  const machines = z.array(MachineRowSchema).parse(db.prepare("SELECT device_id, kind, number FROM machines").all());
 
   const outages = z
     .array(OutageRowSchema)
@@ -362,12 +375,29 @@ export function readUsageLog(db: DatabaseSync, since: string): UsageLog {
         .all(since),
     );
 
-  return { cycles, outages };
+  return { cycles: cyclesOf(machines, readChanges(db, null), since), outages };
 }
 
-/** One machine's most recent cycles that started at or after `since` (or are still going), newest first. */
+/**
+ * One machine's most recent cycles that started at or after `since` (or are still going), newest first.
+ * Reads only the devices linked to that slot, so a pop-up costs one machine's history, not everyone's.
+ */
 export function machineHistory(db: DatabaseSync, machine: { kind: MachineKind; id: number }, since: string, limit: number): Cycle[] {
-  return readUsageLog(db, since)
-    .cycles.filter((cycle) => cycle.kind === machine.kind && cycle.id === machine.id)
-    .slice(0, limit);
+  const devices = z
+    .array(MachineRowSchema)
+    .parse(db.prepare("SELECT device_id, kind, number FROM machines WHERE kind = ? AND number = ?").all(machine.kind, machine.id));
+
+  if (!devices.length) return [];
+
+  const changes = readChanges(
+    db,
+    devices.map((device) => device.device_id),
+  );
+
+  return cyclesOf(devices, changes, since).slice(0, limit);
+}
+
+/** The newest logged change, so a cached history can tell whether anything was added since. */
+export function lastChangeId(db: DatabaseSync): number {
+  return z.object({ id: z.number().nullable() }).parse(db.prepare("SELECT MAX(id) AS id FROM attribute_changes").get()).id ?? 0;
 }

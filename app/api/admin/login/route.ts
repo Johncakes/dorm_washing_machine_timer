@@ -12,7 +12,10 @@ import {
 import { guard } from "@/lib/server/guard";
 import { apiError, json, readJsonBody } from "@/lib/server/responses";
 
-/** Signs in with the admin account from .env.local. Five wrong tries in ten minutes lock sign-in for five minutes. */
+/**
+ * Signs in with the admin account from .env.local. Five wrong tries in ten minutes lock
+ * sign-in for that client for five minutes; fifty from all clients together lock it for everyone.
+ */
 export async function POST(request: Request) {
   const ctx = guard(request, { mutation: true });
 
@@ -23,7 +26,7 @@ export async function POST(request: Request) {
   if (!credentials)
     return apiError("SERVER_SETUP", "관리자 계정이 설정되지 않았어요. LAUNDRY_ADMIN_USER와 LAUNDRY_ADMIN_PASSWORD를 확인해 주세요.", 503);
 
-  const locked = lockoutSeconds();
+  const locked = lockoutSeconds(ctx.client);
 
   if (locked > 0)
     return apiError("RATE_LIMIT", "로그인 시도가 너무 많아요. 잠시 후 다시 시도해 주세요.", 429, {
@@ -34,12 +37,12 @@ export async function POST(request: Request) {
   const body = await readJsonBody(request, LoginRequestSchema);
 
   if (!body || !checkCredentials(credentials, body.user, body.password)) {
-    recordFailure();
+    recordFailure(ctx.client);
 
     return apiError("BAD_LOGIN", "아이디 또는 비밀번호가 맞지 않아요.", 401);
   }
 
-  recordSuccess();
+  recordSuccess(ctx.client);
 
   const cookie = adminCookie(await sealAdmin(credentials.user, ctx.sessionKey), ctx.secure);
 
