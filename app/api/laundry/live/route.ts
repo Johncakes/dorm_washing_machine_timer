@@ -1,21 +1,18 @@
-import { POLL_INTERVAL_MS, type LiveResponse } from "@/lib/laundry/types";
 import { guard } from "@/lib/server/guard";
-import { json } from "@/lib/server/responses";
-import { currentReading, publicLayout, tokenExpiresBy } from "@/lib/server/poller";
+import { revalidatedJson } from "@/lib/server/responses";
+import { liveSnapshot } from "@/lib/server/poller";
 
-/** The server poller's latest reading. Needs no sign-in and never contacts Samsung. */
+/**
+ * The server poller's latest reading. Needs no sign-in and never contacts Samsung. Every
+ * phone asks every poll interval, so the body is built once per change and phones that
+ * already have it get a 304.
+ */
 export function GET(request: Request) {
   const ctx = guard(request);
 
   if (ctx instanceof Response) return ctx;
 
-  const machines = currentReading();
+  const { text, etag } = liveSnapshot();
 
-  return json<LiveResponse>({
-    live: machines !== null,
-    layout: publicLayout(),
-    machines: machines ?? [],
-    tokenExpiresBy: tokenExpiresBy(),
-    pollIntervalMs: POLL_INTERVAL_MS,
-  });
+  return revalidatedJson(request, text, etag);
 }

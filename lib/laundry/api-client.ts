@@ -18,6 +18,7 @@ import type {
   AccountRename,
   AdminDevicesRequest,
   ApiError,
+  LiveResponse,
   LoginRequest,
   MachineKind,
   PushRequest,
@@ -40,19 +41,30 @@ const BAD_RESPONSE: ApiError = {
 };
 
 async function request<S extends z.ZodType>(path: string, schema: S, init: RequestInit = {}): Promise<ApiResult<z.infer<S>>> {
-  let response: Response;
+  const sent = await send(path, init);
 
+  return sent.ok ? read(sent.response, schema) : sent;
+}
+
+type Sent = { ok: true; response: Response } | { ok: false; error: ApiError };
+
+async function send(path: string, init: RequestInit): Promise<Sent> {
   try {
-    response = await fetch(`/api/${path}`, {
+    const response = await fetch(`/api/${path}`, {
       cache: "no-store",
       credentials: "same-origin",
       ...init,
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
+
+    return { ok: true, response };
   } catch {
     return { ok: false, error: NETWORK_ERROR };
   }
+}
 
+/** Parses a response against `schema`; an error status or a body of the wrong shape comes back as an error. */
+async function read<S extends z.ZodType>(response: Response, schema: S): Promise<ApiResult<z.infer<S>>> {
   const json = await response.json().catch(() => null);
 
   if (!response.ok) {
@@ -76,8 +88,36 @@ const sendJson = (method: "POST" | "PATCH" | "DELETE", payload: Payload): Reques
 
 const postJson = (payload: Payload) => sendJson("POST", payload);
 
+/** The last good live body and the ETag the server gave it. Per tab, which is all a 304 needs. */
+let lastLive: { etag: string; data: LiveResponse } | null = null;
+
+/**
+ * Reads the live board, asking the server to answer 304 when nothing a resident sees has
+ * changed. A 304 returns the remembered body itself, so TanStack Query's structural sharing
+ * keeps the same reference and nothing re-renders. The remembered `checkedAt` stays
+ * consistent with its `remaining`, which is all `finishTime` uses it with. The fetch still
+ * says `no-store` so the browser's HTTP cache, unreliable in in-app browsers, stays out of it.
+ */
+async function live(): Promise<ApiResult<LiveResponse>> {
+  const sent = await send("laundry/live", lastLive ? { headers: { "If-None-Match": lastLive.etag } } : {});
+
+  if (!sent.ok) return sent;
+
+  const { response } = sent;
+
+  // A 304 with nothing remembered is a bad response. The next request carries no tag, so it recovers by itself.
+  if (response.status === 304) return lastLive ? { ok: true, data: lastLive.data } : { ok: false, error: BAD_RESPONSE };
+
+  const result = await read(response, LiveResponseSchema);
+  const etag = response.headers.get("ETag");
+
+  lastLive = result.ok && etag ? { etag, data: result.data } : null;
+
+  return result;
+}
+
 export const laundryApi = {
-  live: () => request("laundry/live", LiveResponseSchema),
+  live,
   history: (kind: MachineKind, id: number) =>
     request(`laundry/history?${new URLSearchParams({ kind, id: String(id) })}`, MachineHistoryResponseSchema),
 };
