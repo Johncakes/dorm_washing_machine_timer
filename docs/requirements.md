@@ -1,6 +1,6 @@
 # Smart Laundry Room: Requirements
 
-> Status: **draft v0.1** (2026-12-04). Items marked **TBD** are still open; see [Open questions](#8-open-questions).
+> Status: **draft v0.1** (2026-12-04). Items marked **TBD** are still open; see [Open questions](#10-open-questions).
 
 ## 1. Purpose
 
@@ -63,7 +63,7 @@ Residents of the dorm (300+ people) often walk to the laundry room only to find 
 | D-1 | All machines registered to **one dorm-owned Samsung (SmartThings) account**, not a student's personal account.          | If a student registers a machine to their own account, it disappears from the site. |
 | D-2 | Machines connected to a stable Wi-Fi network in the laundry rooms.                                                      | A machine offline from Wi-Fi shows as unavailable.                                  |
 | D-3 | A named staff contact who owns the Samsung account and the admin login.                                                 | Handover when students graduate.                                                    |
-| D-4 | Funding for the SmartThings developer plan (about US$5 / month) **TBD: confirm price**.                                 | Removes the daily manual token; see §7.                                             |
+| D-4 | Funding for the SmartThings developer plan (about US$5 / month) **TBD: confirm price**.                                 | Removes the daily manual token; see §7 and §8.                                      |
 | D-5 | Approval to post the site link / QR code in the laundry rooms and announce it.                                          | Adoption.                                                                           |
 | D-6 | **TBD**: hosting. Currently a personal cloud server at no cost; decide whether that stays or moves to a dorm-owned one. | Continuity.                                                                         |
 
@@ -73,20 +73,41 @@ Residents of the dorm (300+ people) often walk to the laundry room only to find 
 - **Security**: HTTPS only; Samsung token stored encrypted; admin sign-in locks after 5 wrong attempts.
 - **Accuracy**: times are what the machine reports; the site cannot make Samsung report more often.
 - **Availability**: best effort, no SLA. When data is stale the site shows "Offline" instead of old numbers.
-- **Cost**: target ₩0 except D-4.
+- **Cost**: target ₩0 except D-4; see §7.
 
-## 7. Current status and known limits
+## 7. Monthly costs
+
+Estimates as of 2026-12. Prices in won use about ₩1,400 per US$1 and change with the exchange rate.
+
+| Item                              | Today               | Recommended for launch      | Notes                                                                                         |
+| --------------------------------- | ------------------- | --------------------------- | --------------------------------------------------------------------------------------------- |
+| SmartThings developer plan        | ₩0 (not subscribed) | ~US$4.99 (~₩7,000)          | Allows automatic token renewal. **TBD**: confirm price and which tier the dorm needs.         |
+| Server (Oracle Cloud)             | ₩0 (Free Tier)      | ₩0                          | Shared with other services on a personal account. A dorm-owned server would cost extra (D-6). |
+| Site address (DuckDNS)            | ₩0                  | ₩0, or ~₩2,000 for a domain | A `.com` / `.kr` domain is about ₩20,000–30,000 per year if the dorm wants its own address.   |
+| HTTPS certificate (Let's Encrypt) | ₩0                  | ₩0                          |                                                                                               |
+| Push alerts (Web Push)            | ₩0                  | ₩0                          | Sent through the phone makers' free push services.                                            |
+| Visit statistics (Umami Cloud)    | ₩0 (free tier)      | ₩0                          | Free tier is enough at dorm scale. **TBD**: confirm current limit.                            |
+| Code hosting and deploys (GitHub) | ₩0                  | ₩0                          |                                                                                               |
+| Maintenance / admin duty          | unpaid              | see §8                      | Includes renewing the token by hand every day until the developer plan is in place.           |
+| **Total (services only)**         | **₩0**              | **~₩7,000–9,000 / month**   | About ₩85,000–110,000 per year.                                                               |
+
+## 8. Development and maintenance compensation
+
+**TBD**: to be agreed with the dorm.
+
+## 9. Current status and known limits
 
 - Live at https://gbfh-laundry.duckdns.org since 2026-12-03, tested with all ten real machines.
 - **Samsung token expires every 24 h** and must be re-entered by hand. The SmartThings developer plan (D-4) would allow automatic renewal.
 - The hostname is a free DuckDNS name. Changing it later cancels every existing alert subscription, so it should be settled before the public launch (**TBD**).
 
-## 8. Open questions
+## 10. Open questions
 
 1. Who is the official admin and the long-term maintainer?
 2. Exact machine count and numbering per room?
-3. Will the dorm fund the SmartThings developer plan, and who pays (dorm office, student council)?
-4. Keep the current server, or move to dorm-owned hosting?
-5. Final site address (keep DuckDNS or get a dorm domain)?
-6. Launch date and how it will be announced?
-7. Should this document also be in Korean for the dorm office?
+3. Will the dorm fund the monthly costs in §7, and who pays (dorm office, student council)?
+4. How will development and ongoing maintenance be compensated (§8)?
+5. Keep the current server, or move to dorm-owned hosting?
+6. Final site address (keep DuckDNS or get a dorm domain)?
+7. Launch date and how it will be announced?
+8. Should this document also be in Korean for the dorm office?
