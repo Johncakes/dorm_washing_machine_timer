@@ -378,15 +378,47 @@ export function readUsageLog(db: DatabaseSync, since: string): UsageLog {
   return { cycles: cyclesOf(machines, readChanges(db, null), since), outages };
 }
 
+/** The devices linked to one slot, in a stable order (usually one; none when the slot was never seen). */
+export function machineDevices(db: DatabaseSync, machine: { kind: MachineKind; id: number }): MachineRow[] {
+  return z
+    .array(MachineRowSchema)
+    .parse(
+      db
+        .prepare("SELECT device_id, kind, number FROM machines WHERE kind = ? AND number = ? ORDER BY device_id")
+        .all(machine.kind, machine.id),
+    );
+}
+
+/**
+ * A token that changes whenever `machineHistory` of these devices could: the devices themselves
+ * (re-linking the slot to another device) and the newest change logged for any of them.
+ * `machineHistory` reads nothing else (not outages), and everything it reads belongs to one of
+ * these devices, so a change on another machine cannot alter the answer. It counts changes of
+ * any attribute, not only the cycle ones: that keeps the query on the (device_id, observed_at)
+ * index alone, at the cost of an occasional refresh when, say, a door state changes.
+ */
+export function machineVersion(db: DatabaseSync, devices: readonly MachineRow[]): string {
+  const ids = devices.map((device) => device.device_id);
+
+  const { id } = z
+    .object({ id: z.number().nullable() })
+    .parse(db.prepare(`SELECT MAX(id) AS id FROM attribute_changes WHERE device_id IN (${ids.map(() => "?").join(", ")})`).get(...ids));
+
+  return `${ids.join(",")}@${id ?? 0}`;
+}
+
 /**
  * One machine's most recent cycles that started at or after `since` (or are still going), newest first.
  * Reads only the devices linked to that slot, so a pop-up costs one machine's history, not everyone's.
+ * Pass `devices` (from `machineDevices`) when they were already looked up.
  */
-export function machineHistory(db: DatabaseSync, machine: { kind: MachineKind; id: number }, since: string, limit: number): Cycle[] {
-  const devices = z
-    .array(MachineRowSchema)
-    .parse(db.prepare("SELECT device_id, kind, number FROM machines WHERE kind = ? AND number = ?").all(machine.kind, machine.id));
-
+export function machineHistory(
+  db: DatabaseSync,
+  machine: { kind: MachineKind; id: number },
+  since: string,
+  limit: number,
+  devices: readonly MachineRow[] = machineDevices(db, machine),
+): Cycle[] {
   if (!devices.length) return [];
 
   const changes = readChanges(
@@ -395,9 +427,4 @@ export function machineHistory(db: DatabaseSync, machine: { kind: MachineKind; i
   );
 
   return cyclesOf(devices, changes, since).slice(0, limit);
-}
-
-/** The newest logged change, so a cached history can tell whether anything was added since. */
-export function lastChangeId(db: DatabaseSync): number {
-  return z.object({ id: z.number().nullable() }).parse(db.prepare("SELECT MAX(id) AS id FROM attribute_changes").get()).id ?? 0;
 }
