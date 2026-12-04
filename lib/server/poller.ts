@@ -10,6 +10,7 @@ import {
   type LayoutSlot,
   type ListedMachine,
   type LiveMachineState,
+  type LiveResponse,
   type MachineKind,
   type MachineStatus,
   type PollerStatus,
@@ -24,6 +25,7 @@ import { readUsageLog } from "./cycles";
 import { type Extension, applyExtensions, machineKey, timeIncreases } from "./extensions";
 import { type PushSender, type TimeIncrease, claimFinished, deliver, increaseJobs, vapidConfig, webPushSender } from "./push";
 import { type OutageReason, currentOutage, endOutage, knownMachines, pruneLog, recordReadings, startOutage } from "./recorder";
+import { etagOf } from "./responses";
 import { type DeviceReading, UpstreamError, listMachines, readMachines } from "./smartthings";
 
 /**
@@ -80,6 +82,8 @@ interface PollerState {
   pushSender: PushSender | null;
   /** When old usage-log rows were last deleted. */
   prunedAt: number;
+  /** The last `GET /api/laundry/live` body built, reused while its inputs are the same. */
+  liveMemo: { key: string; snapshot: LiveSnapshot } | null;
 }
 
 declare global {
@@ -97,6 +101,7 @@ const state: PollerState = (globalThis.__laundryPoller ??= {
   extensions: new Map(),
   pushSender: null,
   prunedAt: 0,
+  liveMemo: null,
 });
 
 /** The configured key, or null. A temporary per-process key is useless after a restart, so the token isn't stored with one. */
@@ -513,11 +518,98 @@ export function removeAccount(accountId: number): boolean {
  * from the last two poll intervals. Otherwise null: the dashboard shows Offline.
  */
 export function currentReading(now = Date.now()): LiveMachineState[] | null {
+  const latest = usableLatest(now);
+
+  return latest ? [...latest.states, ...unreadMachines(latest.states, now)] : null;
+}
+
+/** The latest poll while it is usable (see `currentReading`), else null. */
+function usableLatest(now: number): PollerState["latest"] {
   const latest = state.latest;
 
   if (!state.timer || !hasToken() || !latest || now - latest.at > SNAPSHOT_MAX_AGE_MS) return null;
 
-  return [...latest.states, ...unreadMachines(latest.states, now)];
+  return latest;
+}
+
+/** The `/api/laundry/live` body as JSON text, with the ETag that identifies what residents see in it. */
+export interface LiveSnapshot {
+  text: string;
+  etag: string;
+}
+
+const identities = new WeakMap<NonNullable<PollerState["latest"]> | AdminSlot[], number>();
+
+/** A number that stays the same for one object and differs between objects; 0 for null. */
+function identityOf(value: PollerState["latest"] | AdminSlot[]): number {
+  if (value === null) return 0;
+
+  let id = identities.get(value);
+
+  if (id === undefined) {
+    id = identityCount += 1;
+    identities.set(value, id);
+  }
+
+  return id;
+}
+
+let identityCount = 0;
+
+/**
+ * Everything `liveSnapshot` builds from, as a string that differs whenever the result
+ * could. The big inputs are compared by identity: `latest` and `layout` are always
+ * replaced, never edited, so a new poll or layout edit gets a new id. The rest is small
+ * enough to compare by value: whether the reading is usable (it goes stale with time
+ * alone), the token expiry, and per account what `unreadMachines` reads (token present,
+ * waiting out a pause, machines listed).
+ */
+function liveKey(now: number): string {
+  const accounts = state.accounts.map((account) => [
+    account.id,
+    account.token !== null,
+    ready(account, now),
+    account.machines.map((machine) => machine.deviceId),
+  ]);
+
+  return JSON.stringify([
+    identityOf(state.latest),
+    identityOf(state.layout),
+    usableLatest(now) !== null,
+    tokenExpiresBy(),
+    accounts,
+    state.db !== null,
+  ]);
+}
+
+/**
+ * The body of `GET /api/laundry/live`, built once while nothing it shows has changed and
+ * reused by every request in between. Its ETag leaves out each machine's `checkedAt`: that
+ * is stamped anew on every poll (and on every placeholder), so it would change the tag
+ * though nothing a resident sees did. A phone that gets a 304 keeps its old `checkedAt`,
+ * which stays consistent with its old `remaining`.
+ */
+export function liveSnapshot(now = Date.now()): LiveSnapshot {
+  const key = liveKey(now);
+
+  if (state.liveMemo?.key === key) return state.liveMemo.snapshot;
+
+  const machines = currentReading(now);
+
+  const body: LiveResponse = {
+    live: machines !== null,
+    layout: publicLayout(),
+    machines: machines ?? [],
+    tokenExpiresBy: tokenExpiresBy(),
+    pollIntervalMs: POLL_INTERVAL_MS,
+  };
+
+  const withoutChecked = { ...body, machines: body.machines.map(({ checkedAt: _checkedAt, ...rest }) => rest) };
+  const snapshot = { text: JSON.stringify(body), etag: etagOf(JSON.stringify(withoutChecked)) };
+
+  state.liveMemo = { key, snapshot };
+
+  return snapshot;
 }
 
 /** A linked machine with no reading, with the reason in place of a course. */
@@ -778,6 +870,7 @@ export function resetPoller() {
     extensions: new Map(),
     pushSender: null,
     prunedAt: 0,
+    liveMemo: null,
   });
 }
 

@@ -1,16 +1,56 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import type { z } from "zod";
 import type { ApiError, ApiErrorCode } from "@/lib/laundry/types";
 import { UpstreamError } from "./smartthings";
 
-const BASE_HEADERS = {
-  "Cache-Control": "no-store, private",
+const baseHeaders = (cacheControl: string) => ({
+  "Cache-Control": cacheControl,
   Pragma: "no-cache",
   "X-Content-Type-Options": "nosniff",
-};
+});
 
 export function json<T>(data: T, status = 200, headers: Record<string, string> = {}): Response {
-  return Response.json(data, { status, headers: { ...BASE_HEADERS, ...headers } });
+  return Response.json(data, { status, headers: { ...baseHeaders("no-store, private"), ...headers } });
+}
+
+/** A strong ETag for the hash of `text`, quoted as HTTP requires. */
+export function etagOf(text: string): string {
+  return `"${createHash("sha1").update(text).digest("base64url")}"`;
+}
+
+/**
+ * A tag from `If-None-Match` without what differs from ours but not in meaning: a `W/`
+ * prefix (GET revalidation compares weakly anyway), and the `-zstd` or `-gzip` suffix
+ * Caddy's `encode` appends to an ETag when it compresses the body.
+ */
+function bareTag(tag: string): string {
+  return tag
+    .trim()
+    .replace(/^W\//, "")
+    .replace(/-(zstd|gzip)"$/, '"');
+}
+
+/** True when the request's `If-None-Match` is `*` or lists `etag`. */
+export function matchesEtag(request: Request, etag: string): boolean {
+  const header = request.headers.get("if-none-match");
+
+  if (!header) return false;
+
+  return header.trim() === "*" || header.split(",").some((tag) => bareTag(tag) === etag);
+}
+
+/**
+ * Serves already-serialized JSON that can be revalidated: `no-cache` makes the browser ask
+ * every time (`private` keeps shared caches out), and a matching `If-None-Match` gets a
+ * bodyless 304 with the same headers instead of the body.
+ */
+export function revalidatedJson(request: Request, text: string, etag: string): Response {
+  const headers = { ...baseHeaders("no-cache, private"), ETag: etag };
+
+  if (matchesEtag(request, etag)) return new Response(null, { status: 304, headers });
+
+  return new Response(text, { status: 200, headers: { ...headers, "Content-Type": "application/json" } });
 }
 
 export function apiError(

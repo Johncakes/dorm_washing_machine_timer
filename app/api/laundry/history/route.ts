@@ -2,7 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import { MachineKindSchema, SlotIdSchema } from "@/lib/laundry/schemas";
 import type { Cycle, MachineHistoryResponse } from "@/lib/laundry/types";
-import { lastChangeId, machineHistory } from "@/lib/server/cycles";
+import { machineDevices, machineHistory, machineVersion } from "@/lib/server/cycles";
 import { guard } from "@/lib/server/guard";
 import { usageLog } from "@/lib/server/poller";
 import { apiError, json } from "@/lib/server/responses";
@@ -11,11 +11,11 @@ import { apiError, json } from "@/lib/server/responses";
 const HISTORY_DAYS = 30;
 const HISTORY_LIMIT = 6;
 
-/** A cached answer is reused while nothing was logged since, for at most this long (the 30-day window moves on). */
+/** A cached answer is reused while nothing was logged for that machine's devices since, for at most this long (the 30-day window moves on). */
 const CACHE_MS = 60_000;
 
 interface CachedHistory {
-  lastChange: number;
+  version: string;
   at: number;
   cycles: Cycle[];
 }
@@ -57,17 +57,17 @@ export function GET(request: Request) {
   // Slot ids are unique per kind across areas, so kind and id name one machine.
   const key = `${query.data.kind}-${query.data.id}`;
   const now = Date.now();
-  const lastChange = lastChangeId(db);
+  const devices = machineDevices(db, query.data);
+  const version = machineVersion(db, devices);
   const cache = cacheFor(db);
   const cached = cache.get(key);
 
-  if (cached && cached.lastChange === lastChange && now - cached.at < CACHE_MS)
-    return json<MachineHistoryResponse>({ cycles: cached.cycles });
+  if (cached && cached.version === version && now - cached.at < CACHE_MS) return json<MachineHistoryResponse>({ cycles: cached.cycles });
 
   const since = new Date(now - HISTORY_DAYS * 24 * 60 * 60 * 1000).toISOString();
-  const cycles = machineHistory(db, query.data, since, HISTORY_LIMIT);
+  const cycles = machineHistory(db, query.data, since, HISTORY_LIMIT, devices);
 
-  cache.set(key, { lastChange, at: now, cycles });
+  cache.set(key, { version, at: now, cycles });
 
   return json<MachineHistoryResponse>({ cycles });
 }
