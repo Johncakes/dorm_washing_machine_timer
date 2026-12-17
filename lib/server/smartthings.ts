@@ -630,3 +630,100 @@ export async function readMachines(token: string, devices: readonly DeviceEntry[
 export async function readMachineStatuses(token: string, devices: readonly DeviceEntry[]): Promise<LiveMachineState[]> {
   return (await readMachines(token, devices)).map((reading) => reading.state);
 }
+
+// --- Reading every machine in one call ---------------------------------------
+
+/** `GET /devices?includeStatus=true&includeHealth=true`: each capability carries its status, each device its health. */
+const StatusListSchema = z.object({
+  items: z
+    .array(
+      z
+        .object({
+          deviceId: z.string(),
+          healthState: z
+            .object({ state: z.string().optional().catch(undefined) })
+            .nullish()
+            .catch(null),
+          components: z
+            .array(
+              z.object({
+                id: z.string(),
+                capabilities: z
+                  .array(z.object({ id: z.string(), status: z.record(z.string(), z.unknown()).nullish().catch(null) }))
+                  .catch([]),
+              }),
+            )
+            .catch([]),
+        })
+        .nullable()
+        .catch(null),
+    )
+    .catch([]),
+  _links: z
+    .object({ next: z.object({ href: z.string() }).nullish().catch(null) })
+    .nullish()
+    .catch(null),
+});
+
+/** What Samsung last said about one device: its whole status and its health. */
+export interface DeviceSnapshot {
+  raw: RawStatus;
+  /** "ONLINE", "OFFLINE", or null when unknown. */
+  health: string | null;
+}
+
+/**
+ * Every device's status and health with one request per page (a dorm account has
+ * one page), instead of two requests per machine. Used by accounts that get
+ * webhook events, to resync now and then.
+ */
+export async function readAllDevices(token: string): Promise<Map<string, DeviceSnapshot>> {
+  const devices = new Map<string, DeviceSnapshot>();
+  let url: string | null | undefined = `${API_BASE}?includeStatus=true&includeHealth=true`;
+
+  for (let page = 0; url && page < MAX_LIST_PAGES; page++) {
+    const list: z.infer<typeof StatusListSchema> = await samsungFetch(url, token, StatusListSchema);
+
+    for (const item of list.items) {
+      if (!item || !DEVICE_ID_PATTERN.test(item.deviceId)) continue;
+
+      const components = Object.fromEntries(
+        item.components.map((component) => [component.id, Object.fromEntries(component.capabilities.map((c) => [c.id, c.status ?? {}]))]),
+      );
+
+      devices.set(item.deviceId, { raw: RawStatusSchema.parse({ components }), health: item.healthState?.state ?? null });
+    }
+
+    url = list._links?.next?.href;
+  }
+
+  return devices;
+}
+
+/**
+ * Builds readings from snapshots already held (from `readAllDevices` and webhook
+ * events), without asking Samsung. A machine missing from them comes back as
+ * "unavailable"; with none found at all it throws a 404 like `readMachines`.
+ */
+export function readingsFromSnapshots(
+  devices: readonly DeviceEntry[],
+  snapshots: ReadonlyMap<string, DeviceSnapshot>,
+  checkedAt = new Date().toISOString(),
+): DeviceReading[] {
+  if (!devices.some((device) => snapshots.has(device.deviceId))) throw new UpstreamError(404);
+
+  return devices.map((device) => {
+    const snapshot = snapshots.get(device.deviceId);
+
+    if (!snapshot) return { device, state: unreadable(device, new UpstreamError(404), checkedAt), raw: null, health: null };
+
+    const state = normalizeStatus(
+      device,
+      DeviceStatusSchema.parse(snapshot.raw),
+      snapshot.health ? { state: snapshot.health } : null,
+      checkedAt,
+    );
+
+    return { device, state, raw: snapshot.raw, health: snapshot.health };
+  });
+}

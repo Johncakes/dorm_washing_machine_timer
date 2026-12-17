@@ -10,6 +10,7 @@ import {
   type LayoutSlot,
   type ListedMachine,
   type LiveMachineState,
+  type LiveResponse,
   type MachineKind,
   type MachineStatus,
   type PollerStatus,
@@ -24,7 +25,17 @@ import { readUsageLog } from "./cycles";
 import { type Extension, applyExtensions, machineKey, timeIncreases } from "./extensions";
 import { type PushSender, type TimeIncrease, claimFinished, deliver, increaseJobs, vapidConfig, webPushSender } from "./push";
 import { type OutageReason, currentOutage, endOutage, knownMachines, pruneLog, recordReadings, startOutage } from "./recorder";
-import { type DeviceReading, UpstreamError, listMachines, readMachines } from "./smartthings";
+import { etagOf } from "./responses";
+import { type Grant, type WebhookEvent, oauthConfig, refreshGrant, subscribeToMachines } from "./oauth";
+import {
+  type DeviceReading,
+  type DeviceSnapshot,
+  UpstreamError,
+  listMachines,
+  readAllDevices,
+  readMachines,
+  readingsFromSnapshots,
+} from "./smartthings";
 
 /**
  * Reads every machine on a fixed schedule, whether or not anyone has the dashboard
@@ -46,6 +57,25 @@ const RESTART_GAP_MS = POLL_INTERVAL_MS * 3;
 
 const PLAN_PAUSE_MS = 5 * 60_000;
 
+/**
+ * An OAuth account rereads every machine with one call this often once webhook
+ * events are arriving (about 8,600 calls a month), and every minute until then.
+ * Between rereads its machines come from the last reread plus the events since.
+ */
+export const EVENT_RESYNC_MS = 5 * 60_000;
+export const FALLBACK_RESYNC_MS = 60_000;
+
+/** An OAuth access token is renewed this long before it runs out. */
+const REFRESH_MARGIN_MS = 30 * 60_000;
+
+/** SmartThings allows only so many subscriptions per app; a dorm has at most ten machines. */
+const MAX_SUBSCRIBED = 20;
+
+const OAUTH_PURPOSE = "laundry-poller-oauth/v1";
+
+/** What an OAuth account keeps besides its access token. */
+type OAuthState = Omit<Grant, "accessToken">;
+
 /** How often old usage-log rows are deleted. */
 const PRUNE_INTERVAL_MS = 60 * 60_000;
 
@@ -64,6 +94,16 @@ interface Account {
   pausedUntil: number;
   /** The token whose machine names were last fetched again, so it happens once per token. */
   namesFetchedFor: string | null;
+  /** Set when the account was connected by signing in to Samsung (OAuth): its token renews itself. */
+  oauth: OAuthState | null;
+  /** OAuth only: the last full reread, updated by webhook events since. */
+  snapshots: Map<string, DeviceSnapshot>;
+  /** OAuth only: when `snapshots` was last reread from Samsung (ms), 0 for never. */
+  syncedAt: number;
+  /** OAuth only: the device ids its webhook subscriptions cover, null until they are made. */
+  subscribedTo: string | null;
+  /** OAuth only: a token refresh in flight, so two polls never spend the same single-use refresh token. */
+  refreshing: Promise<void> | null;
 }
 
 interface PollerState {
@@ -80,6 +120,10 @@ interface PollerState {
   pushSender: PushSender | null;
   /** When old usage-log rows were last deleted. */
   prunedAt: number;
+  /** The last `GET /api/laundry/live` body built, reused while its inputs are the same. */
+  liveMemo: { key: string; snapshot: LiveSnapshot } | null;
+  /** When a webhook event or target confirmation last arrived (ms), null for never: until then events can't be relied on. */
+  webhookSeenAt: number | null;
 }
 
 declare global {
@@ -97,6 +141,8 @@ const state: PollerState = (globalThis.__laundryPoller ??= {
   extensions: new Map(),
   pushSender: null,
   prunedAt: 0,
+  liveMemo: null,
+  webhookSeenAt: null,
 });
 
 /** The configured key, or null. A temporary per-process key is useless after a restart, so the token isn't stored with one. */
@@ -112,17 +158,22 @@ const AccountRowSchema = z.object({
   token: z.string().nullable(),
   token_set_at: z.string().nullable(),
   machines: z.string(),
+  oauth: z.string().nullable(),
 });
+
+const OAuthStateSchema = z.object({ refreshToken: z.string().min(1), expiresAt: z.number(), installedAppId: z.string() });
 
 /** Stores one account, its token encrypted. Without a lasting key the token isn't stored, so the account comes back expired. */
 async function saveAccount(db: DatabaseSync, account: Account) {
   const key = persistentKey();
   const sealed = key && account.token ? await sealText(account.token, key, TOKEN_PURPOSE) : null;
+  const oauth = key && sealed && account.oauth ? await sealText(JSON.stringify(account.oauth), key, OAUTH_PURPOSE) : null;
 
   db.prepare(
-    `INSERT INTO accounts (id, name, token, token_set_at, machines) VALUES (?, ?, ?, ?, ?)
-     ON CONFLICT (id) DO UPDATE SET name = excluded.name, token = excluded.token, token_set_at = excluded.token_set_at, machines = excluded.machines`,
-  ).run(account.id, account.name, sealed, sealed ? account.tokenSetAt : null, JSON.stringify(account.machines));
+    `INSERT INTO accounts (id, name, token, token_set_at, machines, oauth) VALUES (?, ?, ?, ?, ?, ?)
+     ON CONFLICT (id) DO UPDATE SET name = excluded.name, token = excluded.token, token_set_at = excluded.token_set_at,
+       machines = excluded.machines, oauth = excluded.oauth`,
+  ).run(account.id, account.name, sealed, sealed ? account.tokenSetAt : null, JSON.stringify(account.machines), oauth);
 }
 
 function saveAccountSafely(account: Account) {
@@ -135,12 +186,16 @@ async function loadAccounts(db: DatabaseSync): Promise<Account[]> {
 
   const rows = z
     .array(AccountRowSchema)
-    .parse(db.prepare("SELECT id, name, token, token_set_at, machines FROM accounts ORDER BY id").all());
+    .parse(db.prepare("SELECT id, name, token, token_set_at, machines, oauth FROM accounts ORDER BY id").all());
 
   const accounts: Account[] = [];
 
   for (const row of rows) {
-    const fresh = row.token_set_at !== null && Date.parse(row.token_set_at) + TOKEN_LIFETIME_MS >= Date.now();
+    const opened = key && row.oauth ? await openText(row.oauth, key, OAUTH_PURPOSE) : null;
+    const oauthState = opened ? OAuthStateSchema.safeParse(JSON.parse(opened)) : null;
+    const oauth = oauthState?.success ? oauthState.data : null;
+    // An OAuth token past its time is still kept: the refresh token renews it before the next read.
+    const fresh = oauth !== null || (row.token_set_at !== null && Date.parse(row.token_set_at) + TOKEN_LIFETIME_MS >= Date.now());
     const token = key && row.token && fresh ? await openText(row.token, key, TOKEN_PURPOSE) : null;
     const machines = z.array(StoredMachineSchema).safeParse(JSON.parse(row.machines));
 
@@ -152,6 +207,7 @@ async function loadAccounts(db: DatabaseSync): Promise<Account[]> {
       machines: machines.success ? machines.data : [],
       pausedUntil: 0,
       namesFetchedFor: null,
+      ...oauthFields(token ? oauth : null),
     });
   }
 
@@ -179,6 +235,15 @@ function loadLayout(db: DatabaseSync) {
   writeLayout(db, state.layout);
 }
 
+/** The OAuth part of a new or renewed account. */
+const oauthFields = (oauth: OAuthState | null) => ({
+  oauth,
+  snapshots: new Map<string, DeviceSnapshot>(),
+  syncedAt: 0,
+  subscribedTo: null,
+  refreshing: null,
+});
+
 const hasToken = () => state.accounts.some((account) => account.token !== null);
 
 const lists = (account: Account, deviceId: string) => account.machines.some((machine) => machine.deviceId === deviceId);
@@ -197,7 +262,10 @@ function plan(now: number): PollPlan {
   const waiting: DeviceEntry[] = [];
 
   for (const device of polledDevices(state.layout, null)) {
-    const reader = state.accounts.find((account) => ready(account, now) && lists(account, device.deviceId));
+    // A machine two accounts can see is read by the OAuth one: its reads come from events, not per-machine calls.
+    const reader =
+      state.accounts.find((account) => account.oauth && ready(account, now) && lists(account, device.deviceId)) ??
+      state.accounts.find((account) => ready(account, now) && lists(account, device.deviceId));
 
     if (reader) groups.set(reader, [...(groups.get(reader) ?? []), device]);
     else if (state.accounts.some((account) => account.token !== null && lists(account, device.deviceId))) waiting.push(device);
@@ -213,6 +281,7 @@ const polled = (now = Date.now()): DeviceEntry[] => plan(now).groups.flatMap((gr
 function forgetToken(account: Account, reason: OutageReason) {
   account.token = null;
   account.tokenSetAt = null;
+  Object.assign(account, oauthFields(null));
   saveAccountSafely(account);
 
   if (hasToken()) return;
@@ -240,9 +309,83 @@ function failureReason(status: number): OutageReason {
   return "upstream_error";
 }
 
-/** Reads one account's machines, returning the failure instead of throwing so the other accounts still count. */
-async function readGroup(account: Account, devices: DeviceEntry[]): Promise<DeviceReading[] | UpstreamError> {
+/** Renews an OAuth account's access token when it is about to run out. Throws a 401 when Samsung refuses the refresh token. */
+async function refreshIfDue(account: Account, now: number, force = false) {
+  const oauth = account.oauth;
+
+  if (!oauth || (!force && oauth.expiresAt - now > REFRESH_MARGIN_MS)) return;
+
+  const config = oauthConfig();
+
+  // Without the app's credentials the token can't be renewed; it is used until Samsung refuses it.
+  if (!config) return;
+
+  account.refreshing ??= (async () => {
+    try {
+      const { accessToken, ...rest } = await refreshGrant(config, oauth.refreshToken, now);
+
+      account.token = accessToken;
+      account.tokenSetAt = new Date(now).toISOString();
+      account.oauth = rest;
+
+      // The old refresh token no longer works, so the new one must be kept before anything else.
+      if (state.db) await saveAccount(state.db, account);
+    } finally {
+      account.refreshing = null;
+    }
+  })();
+
+  await account.refreshing;
+}
+
+/** How long an OAuth account's reread is trusted before the next one. */
+const resyncInterval = (account: Account) =>
+  state.webhookSeenAt !== null && account.subscribedTo !== null ? EVENT_RESYNC_MS : FALLBACK_RESYNC_MS;
+
+/** Points the account's webhook subscriptions at its machines, when they changed. Failures only delay the switch to slow rereads. */
+async function subscribeIfNeeded(account: Account) {
+  const token = account.token;
+  const installedAppId = account.oauth?.installedAppId;
+  const deviceIds = account.machines.map((machine) => machine.deviceId).slice(0, MAX_SUBSCRIBED);
+  const key = deviceIds.join(",");
+
+  if (!token || !installedAppId || account.subscribedTo === key) return;
+
   try {
+    await subscribeToMachines(token, installedAppId, deviceIds);
+    account.subscribedTo = key;
+  } catch (error) {
+    console.error("[laundry] could not subscribe to SmartThings events:", error);
+  }
+}
+
+/** An OAuth account's machines: from its snapshots, rereading them all in one call when they are due. */
+async function readOAuthGroup(account: Account, devices: DeviceEntry[], now: number): Promise<DeviceReading[]> {
+  await refreshIfDue(account, now);
+
+  if (now - account.syncedAt >= resyncInterval(account)) {
+    try {
+      account.snapshots = await readAllDevices(account.token ?? "");
+    } catch (error) {
+      if (!(error instanceof UpstreamError) || error.status !== 401 || !account.oauth) throw error;
+
+      // Refused before its time (revoked, or the clock is off): renew once and try again.
+      await refreshIfDue(account, now, true);
+      account.snapshots = await readAllDevices(account.token ?? "");
+    }
+
+    account.syncedAt = now;
+    void subscribeIfNeeded(account);
+  }
+
+  return readingsFromSnapshots(devices, account.snapshots, new Date(now).toISOString());
+}
+
+/** Reads one account's machines, returning the failure instead of throwing so the other accounts still count. */
+async function readGroup(account: Account, devices: DeviceEntry[], now: number): Promise<DeviceReading[] | UpstreamError> {
+  try {
+    if (account.oauth) return await readOAuthGroup(account, devices, now);
+
     return await readMachines(account.token ?? "", devices);
   } catch (error) {
     return error instanceof UpstreamError ? error : new UpstreamError(503);
@@ -306,7 +449,7 @@ export async function pollOnce(now = Date.now()) {
   state.busy = true;
 
   try {
-    const results = await Promise.all(groups.map((group) => readGroup(group.account, group.devices)));
+    const results = await Promise.all(groups.map((group) => readGroup(group.account, group.devices, now)));
     const readings: DeviceReading[] = [];
     const missed = [...waiting];
     let firstFailure: UpstreamError | null = null;
@@ -428,6 +571,7 @@ function targetAccount(accountId: number | undefined, name: string | undefined):
     machines: [],
     pausedUntil: 0,
     namesFetchedFor: null,
+    ...oauthFields(null),
   };
 
   state.accounts.push(account);
@@ -446,10 +590,15 @@ export async function adoptToken(
   token: string,
   found: readonly FoundMachine[],
   states: LiveMachineState[],
-  { accountId, name }: { accountId?: number; name?: string } = {},
+  { accountId, name, grant }: { accountId?: number; name?: string; grant?: Grant } = {},
 ): Promise<number> {
   const account = targetAccount(accountId, name);
 
+  const oauth: OAuthState | null = grant
+    ? { refreshToken: grant.refreshToken, expiresAt: grant.expiresAt, installedAppId: grant.installedAppId }
+    : null;
+
+  Object.assign(account, oauthFields(oauth));
   account.token = token;
   account.tokenSetAt = new Date().toISOString();
   account.machines = found.map((device) => ({ kind: device.kind, deviceId: device.deviceId, label: device.label ?? null }));
@@ -513,11 +662,98 @@ export function removeAccount(accountId: number): boolean {
  * from the last two poll intervals. Otherwise null: the dashboard shows Offline.
  */
 export function currentReading(now = Date.now()): LiveMachineState[] | null {
+  const latest = usableLatest(now);
+
+  return latest ? [...latest.states, ...unreadMachines(latest.states, now)] : null;
+}
+
+/** The latest poll while it is usable (see `currentReading`), else null. */
+function usableLatest(now: number): PollerState["latest"] {
   const latest = state.latest;
 
   if (!state.timer || !hasToken() || !latest || now - latest.at > SNAPSHOT_MAX_AGE_MS) return null;
 
-  return [...latest.states, ...unreadMachines(latest.states, now)];
+  return latest;
+}
+
+/** The `/api/laundry/live` body as JSON text, with the ETag that identifies what residents see in it. */
+export interface LiveSnapshot {
+  text: string;
+  etag: string;
+}
+
+const identities = new WeakMap<NonNullable<PollerState["latest"]> | AdminSlot[], number>();
+
+/** A number that stays the same for one object and differs between objects; 0 for null. */
+function identityOf(value: PollerState["latest"] | AdminSlot[]): number {
+  if (value === null) return 0;
+
+  let id = identities.get(value);
+
+  if (id === undefined) {
+    id = identityCount += 1;
+    identities.set(value, id);
+  }
+
+  return id;
+}
+
+let identityCount = 0;
+
+/**
+ * Everything `liveSnapshot` builds from, as a string that differs whenever the result
+ * could. The big inputs are compared by identity: `latest` and `layout` are always
+ * replaced, never edited, so a new poll or layout edit gets a new id. The rest is small
+ * enough to compare by value: whether the reading is usable (it goes stale with time
+ * alone), the token expiry, and per account what `unreadMachines` reads (token present,
+ * waiting out a pause, machines listed).
+ */
+function liveKey(now: number): string {
+  const accounts = state.accounts.map((account) => [
+    account.id,
+    account.token !== null,
+    ready(account, now),
+    account.machines.map((machine) => machine.deviceId),
+  ]);
+
+  return JSON.stringify([
+    identityOf(state.latest),
+    identityOf(state.layout),
+    usableLatest(now) !== null,
+    tokenExpiresBy(),
+    accounts,
+    state.db !== null,
+  ]);
+}
+
+/**
+ * The body of `GET /api/laundry/live`, built once while nothing it shows has changed and
+ * reused by every request in between. Its ETag leaves out each machine's `checkedAt`: that
+ * is stamped anew on every poll (and on every placeholder), so it would change the tag
+ * though nothing a resident sees did. A phone that gets a 304 keeps its old `checkedAt`,
+ * which stays consistent with its old `remaining`.
+ */
+export function liveSnapshot(now = Date.now()): LiveSnapshot {
+  const key = liveKey(now);
+
+  if (state.liveMemo?.key === key) return state.liveMemo.snapshot;
+
+  const machines = currentReading(now);
+
+  const body: LiveResponse = {
+    live: machines !== null,
+    layout: publicLayout(),
+    machines: machines ?? [],
+    tokenExpiresBy: tokenExpiresBy(),
+    pollIntervalMs: POLL_INTERVAL_MS,
+  };
+
+  const withoutChecked = { ...body, machines: body.machines.map(({ checkedAt: _checkedAt, ...rest }) => rest) };
+  const snapshot = { text: JSON.stringify(body), etag: etagOf(JSON.stringify(withoutChecked)) };
+
+  state.liveMemo = { key, snapshot };
+
+  return snapshot;
 }
 
 /** A linked machine with no reading, with the reason in place of a course. */
@@ -593,8 +829,9 @@ function unreadMachines(states: readonly LiveMachineState[], now: number): LiveM
   });
 }
 
+/** When the token dies for good; never for an OAuth account, which renews its own. */
 const expiresBy = (account: Account) =>
-  account.tokenSetAt ? new Date(Date.parse(account.tokenSetAt) + TOKEN_LIFETIME_MS).toISOString() : null;
+  account.tokenSetAt && !account.oauth ? new Date(Date.parse(account.tokenSetAt) + TOKEN_LIFETIME_MS).toISOString() : null;
 
 /** When the first connected token stops working at the latest: 24 hours after Samsung issued it, which was no later than when it was connected. */
 export function tokenExpiresBy(): string | null {
@@ -619,6 +856,8 @@ export function pollerStatus(now = Date.now()): PollerStatus {
     tokenExpiresBy: account.token ? expiresBy(account) : null,
     foundCount: account.machines.length,
     machineCount: groups.find((group) => group.account === account)?.devices.length ?? 0,
+    oauth: account.oauth !== null,
+    events: account.oauth !== null && account.subscribedTo !== null && state.webhookSeenAt !== null,
   }));
 
   return {
@@ -627,6 +866,8 @@ export function pollerStatus(now = Date.now()): PollerStatus {
     logging: state.db !== null,
     machineCount: groups.reduce((sum, group) => sum + group.devices.length, 0),
     accounts,
+    oauthAvailable: oauthConfig() !== null,
+    webhookSeenAt: state.webhookSeenAt === null ? null : new Date(state.webhookSeenAt).toISOString(),
   };
 }
 
@@ -750,6 +991,12 @@ export async function startPoller(path = databasePath()) {
     });
 
   logSafely((log) => {
+    const seen = Date.parse(readMeta(log, "webhook_seen_at") ?? "");
+
+    if (!Number.isNaN(seen)) state.webhookSeenAt = seen;
+  });
+
+  logSafely((log) => {
     const lastOk = readMeta(log, "last_poll_ok");
 
     // An outage already open (say, no token) simply continues through the downtime.
@@ -778,6 +1025,8 @@ export function resetPoller() {
     extensions: new Map(),
     pushSender: null,
     prunedAt: 0,
+    liveMemo: null,
+    webhookSeenAt: null,
   });
 }
 
@@ -790,4 +1039,74 @@ export function usePushSender(send: PushSender) {
 export function usePollerDatabase(db: DatabaseSync) {
   state.db = db;
   loadLayout(db);
+}
+
+// --- Webhook events -----------------------------------------------------------
+
+/** Remembers that the webhook works, so OAuth accounts slow their rereads down. */
+function noteWebhook(now: number) {
+  const first = state.webhookSeenAt === null;
+
+  state.webhookSeenAt = now;
+
+  // Written at most once a minute: events can come in bursts.
+  if (first || now - Date.parse(readMetaSafely("webhook_seen_at") ?? "") > 60_000)
+    logSafely((db) => writeMeta(db, "webhook_seen_at", new Date(now).toISOString()));
+}
+
+function readMetaSafely(key: string): string | null {
+  try {
+    return state.db ? readMeta(state.db, key) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Applies pushed changes to the OAuth accounts' snapshots and reads the machines
+ * again from them, without asking Samsung. An event for a device no snapshot
+ * holds yet is dropped: the next reread brings it. `removed` lists apps someone
+ * disconnected in the SmartThings app; their accounts lose their tokens.
+ */
+export function applyWebhookEvents(
+  installedAppId: string | null,
+  events: readonly WebhookEvent[],
+  removed: readonly string[] = [],
+  now = Date.now(),
+) {
+  noteWebhook(now);
+
+  for (const id of removed) {
+    const account = state.accounts.find((candidate) => candidate.oauth?.installedAppId === id);
+
+    if (account) forgetToken(account, "token_expired");
+  }
+
+  const accounts = state.accounts.filter(
+    (account) => account.oauth && (installedAppId === null || account.oauth.installedAppId === installedAppId),
+  );
+
+  let changed = false;
+
+  for (const event of events) {
+    for (const account of accounts) {
+      const snapshot = account.snapshots.get(event.deviceId);
+
+      if (!snapshot) continue;
+
+      changed = true;
+
+      if (event.kind === "health") {
+        snapshot.health = event.state;
+        continue;
+      }
+
+      const component = (snapshot.raw.components[event.componentId] ??= {});
+      const capability = (component[event.capability] ??= {});
+
+      capability[event.attribute] = { value: event.value, ...(event.unit !== undefined && { unit: event.unit }), timestamp: event.at };
+    }
+  }
+
+  if (changed) void pollOnce(now);
 }

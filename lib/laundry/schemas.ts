@@ -212,6 +212,10 @@ export const AccountStatusSchema = z.object({
   foundCount: z.number(),
   /** Dashboard machines this account reads right now. */
   machineCount: z.number(),
+  /** Connected by signing in to Samsung: the token renews itself. */
+  oauth: z.boolean(),
+  /** Its machines' changes arrive by webhook, so it rereads them only every few minutes. */
+  events: z.boolean(),
 });
 
 export const PollerStatusSchema = z.object({
@@ -223,6 +227,10 @@ export const PollerStatusSchema = z.object({
   /** Number of machines the poller reads, across all accounts. */
   machineCount: z.number(),
   accounts: z.array(AccountStatusSchema),
+  /** The server has a SmartThings app's credentials, so an account can be connected by signing in to Samsung. */
+  oauthAvailable: z.boolean(),
+  /** When a webhook event or confirmation last arrived. */
+  webhookSeenAt: z.string().nullable(),
 });
 
 /** `GET /api/laundry/history?kind=&id=`: one machine's most recent uses, newest first, for its detail pop-up. */

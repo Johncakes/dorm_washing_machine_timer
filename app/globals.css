@@ -1734,3 +1734,9 @@ dialog#install-guide {
     animation: none !important;
   }
 }
+
+/* A link that looks like the primary button: the Samsung sign-in is a page change, not a form. */
+.button-link {
+  display: inline-block;
+  text-decoration: none;
+}

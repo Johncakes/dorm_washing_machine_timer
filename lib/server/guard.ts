@@ -74,7 +74,7 @@ interface PublicOrigin {
  * app itself is reached over http, so the proxy's X-Forwarded-Proto wins. Browsers
  * can't set that header, so it doesn't weaken the same-origin check.
  */
-function publicOrigin(request: Request): PublicOrigin {
+export function publicOrigin(request: Request): PublicOrigin {
   const forwarded = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
   const protocol = forwarded === "https" || forwarded === "http" ? `${forwarded}:` : new URL(request.url).protocol;
 

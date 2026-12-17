@@ -111,6 +111,10 @@ const MIGRATIONS = [
 
   DELETE FROM meta WHERE key IN ('token', 'token_set_at', 'smartthings', 'devices');
   `,
+  // Accounts connected by signing in to Samsung keep their refresh token and installed-app id here, encrypted.
+  `
+  ALTER TABLE accounts ADD COLUMN oauth TEXT;
+  `,
 ];
 
 /** Applies any migrations the file hasn't had yet, tracked in `PRAGMA user_version`. */
