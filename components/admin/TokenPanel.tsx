@@ -109,13 +109,18 @@ export function TokenPanel({ poller, onChanged }: TokenPanelProps) {
         </p>
       )}
 
-      {poller.oauthAvailable && canAdd && (
-        <p>
-          <a className="primary button-link" href={CONNECT_URL}>
-            Samsung 계정으로 연결
-          </a>
-        </p>
-      )}
+      {canAdd &&
+        (poller.oauthAvailable ? (
+          <p>
+            <a className="primary button-link" href={CONNECT_URL}>
+              Samsung 계정으로 연결
+            </a>
+          </p>
+        ) : (
+          <p className="panel-note">
+            Samsung 계정 연결은 이 서버에 SmartThings 앱 설정(LAUNDRY_ST_CLIENT_ID, LAUNDRY_ST_CLIENT_SECRET)이 있어야 해요.
+          </p>
+        ))}
 
       {canAdd ? (
         <details className="token-add">
