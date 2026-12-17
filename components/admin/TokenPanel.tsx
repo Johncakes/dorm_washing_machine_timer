@@ -89,16 +89,16 @@ interface TokenPanelProps {
  * after submit, so a token never lives in React state.
  */
 export function TokenPanel({ poller, onChanged }: TokenPanelProps) {
-  const canAdd = poller.accounts.length < MAX_ACCOUNTS;
-  const signIn = useSignInResult();
   // A new token account being filled in, as the last row of the list.
   const [drafting, setDrafting] = useState(false);
+  const canAdd = poller.accounts.length + (drafting ? 1 : 0) < MAX_ACCOUNTS;
+  const signIn = useSignInResult();
 
   return (
     <section className="panel" aria-labelledby="token-title">
       <h2 id="token-title">SmartThings</h2>
 
-      {poller.accounts.length === 0 && <p className="panel-note">연결된 계정이 없어요.</p>}
+      {poller.accounts.length === 0 && !drafting && <p className="panel-note">연결된 계정이 없어요.</p>}
 
       <ul className="accounts">
         {poller.accounts.map((account) => (
@@ -123,7 +123,7 @@ export function TokenPanel({ poller, onChanged }: TokenPanelProps) {
       )}
 
       {canAdd ? (
-        !drafting && <AddAccountButton oauthAvailable={poller.oauthAvailable} onPickToken={() => setDrafting(true)} />
+        <AddAccountButton oauthAvailable={poller.oauthAvailable} onPickToken={() => setDrafting(true)} />
       ) : (
         <p className="panel-note">계정은 {MAX_ACCOUNTS}개까지 연결할 수 있어요.</p>
       )}
@@ -301,6 +301,7 @@ interface AddAccountProps {
 /** A new token account as a row of the list: its name, then the token. */
 function AddAccount({ nextNumber, onAdded, onCancel }: AddAccountProps) {
   const [feedback, setFeedback] = useState<Feedback>(null);
+  const [name, setName] = useState(`계정 ${nextNumber}`);
   const tokenInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => tokenInput.current?.focus(), []);
@@ -315,38 +316,37 @@ function AddAccount({ nextNumber, onAdded, onCancel }: AddAccountProps) {
 
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const form = event.currentTarget;
-    const name = String(new FormData(form).get("name") ?? "").trim();
-    const token = takeToken(form);
+    const token = takeToken(event.currentTarget);
 
     if (!token) return;
 
     add.mutate({
       token,
-      ...(name && { name: name.slice(0, MAX_ACCOUNT_NAME_LENGTH) }),
+      name: name.slice(0, MAX_ACCOUNT_NAME_LENGTH),
     });
+  };
+
+  const rename = () => {
+    const next = window.prompt("계정 이름", name)?.trim();
+
+    if (next) setName(next.slice(0, MAX_ACCOUNT_NAME_LENGTH));
   };
 
   return (
     <li className="account">
       <form className="add-account" onSubmit={handleSubmit}>
         <div className="account-head">
-          <label className="visually-hidden" htmlFor="new-account-name">
-            계정 이름
-          </label>
-          <input
-            id="new-account-name"
-            className="account-name-input"
-            name="name"
-            type="text"
-            autoComplete="off"
-            maxLength={MAX_ACCOUNT_NAME_LENGTH}
-            placeholder={`계정 ${nextNumber}`}
-          />
-          <span className="status" data-state="offline">
-            <span className="status-dot" aria-hidden="true" />
-            임시 토큰
-          </span>
+          <h3>{name}</h3>
+          <button
+            type="button"
+            className="icon-button rename-button"
+            onClick={rename}
+            disabled={busy}
+            aria-label={`${name} 이름 바꾸기`}
+            title="이름 바꾸기"
+          >
+            <PencilIcon />
+          </button>
         </div>
         <div className="connect-form">
           <label className="visually-hidden" htmlFor="new-account-token">

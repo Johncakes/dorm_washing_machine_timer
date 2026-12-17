@@ -1050,16 +1050,6 @@ dialog#add-account {
   margin-top: 6px;
 }
 
-.account-name-input {
-  flex: 1;
-  min-width: 0;
-  padding: 6px 10px;
-  border: 0;
-  border-radius: 8px;
-  font-size: 15px;
-  font-weight: 700;
-}
-
 .account .notice {
   margin-bottom: 12px;
   text-align: left;
