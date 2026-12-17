@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNow } from "@/hooks/useNow";
 import { adminApi } from "@/lib/laundry/api-client";
 import { tokenWarning } from "@/lib/laundry/format";
@@ -13,6 +13,47 @@ import type { AccountStatus, PollerStatus, TokenRequest } from "@/lib/laundry/ty
 const TOKEN_PAGE = "https://account.smartthings.com/tokens";
 
 const STATE_LABELS: Record<AccountStatus["state"], string> = { connected: "Live", expired: "만료", paused: "잠시 대기" };
+
+const CONNECT_URL = "/api/smartthings/connect";
+
+/** What came back from signing in to Samsung (`/admin?smartthings=…`), as the message to show. */
+const SIGN_IN_RESULTS = {
+  connected: { message: "Samsung 계정을 연결했어요", success: true },
+  denied: { message: "Samsung에서 연결을 허용하지 않았어요", success: false },
+  expired: { message: "연결 시간이 지났어요. 다시 시도해 주세요.", success: false },
+  setup: { message: "서버에 SmartThings 앱 설정이 없어요", success: false },
+  "no-machines": { message: "이 계정에서 세탁기나 건조기를 찾지 못했어요", success: false },
+  "no-account": { message: "그 계정을 찾지 못했어요. 페이지를 새로고침해 주세요.", success: false },
+  "too-many": { message: `계정은 ${MAX_ACCOUNTS}개까지 연결할 수 있어요.`, success: false },
+  plan: { message: "SmartThings 유료 플랜이 필요해요", success: false },
+  error: { message: "연결하지 못했어요. 잠시 후 다시 시도해 주세요.", success: false },
+} satisfies Record<string, NonNullable<Feedback>>;
+
+const isSignInResult = (key: string): key is keyof typeof SIGN_IN_RESULTS => Object.hasOwn(SIGN_IN_RESULTS, key);
+
+/**
+ * The sign-in result in the address, read once and then removed so a reload
+ * doesn't show it again. The panel only renders in the browser, after the admin
+ * session is checked, so reading the address while rendering is safe.
+ */
+function useSignInResult(): Feedback {
+  const [result] = useState<Feedback>(() => {
+    const key = typeof window === "undefined" ? null : new URL(window.location.href).searchParams.get("smartthings");
+
+    return key && isSignInResult(key) ? SIGN_IN_RESULTS[key] : null;
+  });
+
+  useEffect(() => {
+    const url = new URL(window.location.href);
+
+    if (!url.searchParams.has("smartthings")) return;
+
+    url.searchParams.delete("smartthings");
+    window.history.replaceState(null, "", url);
+  }, []);
+
+  return result;
+}
 
 type Feedback = { message: string; success: boolean } | null;
 
@@ -29,6 +70,7 @@ interface TokenPanelProps {
  */
 export function TokenPanel({ poller, onChanged }: TokenPanelProps) {
   const canAdd = poller.accounts.length < MAX_ACCOUNTS;
+  const signIn = useSignInResult();
 
   return (
     <section className="panel" aria-labelledby="token-title">
@@ -47,6 +89,20 @@ export function TokenPanel({ poller, onChanged }: TokenPanelProps) {
           <AccountItem key={account.id} account={account} onChanged={onChanged} />
         ))}
       </ul>
+
+      {signIn && (
+        <p className={`feedback${signIn.success ? " success" : ""}`} role="status">
+          {signIn.message}
+        </p>
+      )}
+
+      {poller.oauthAvailable && canAdd && (
+        <p>
+          <a className="primary button-link" href={CONNECT_URL}>
+            Samsung 계정으로 연결
+          </a>
+        </p>
+      )}
 
       {canAdd ? (
         <AddAccount nextNumber={poller.accounts.length + 1} onChanged={onChanged} />
@@ -92,7 +148,14 @@ async function runAccountAction(accountId: number, change: AccountAction): Promi
 function AccountItem({ account, onChanged }: { account: AccountStatus; onChanged: () => void }) {
   const now = useNow(30_000);
   const [feedback, setFeedback] = useState<Feedback>(null);
-  const warning = account.state === "expired" ? "토큰이 만료됐어요. 새 토큰을 연결해 주세요." : tokenWarning(account.tokenExpiresBy, now);
+
+  const warning =
+    account.state === "expired"
+      ? account.oauth
+        ? "Samsung 연결이 끊겼어요. 다시 로그인해 주세요."
+        : "토큰이 만료됐어요. 새 토큰을 연결해 주세요."
+      : tokenWarning(account.tokenExpiresBy, now);
+
   const inputId = `account-token-${account.id}`;
 
   const mutation = useMutation({
@@ -150,10 +213,17 @@ function AccountItem({ account, onChanged }: { account: AccountStatus; onChanged
           <dt>연결한 시각</dt>
           <dd>{account.tokenSetAt ? dateTime(account.tokenSetAt) : "—"}</dd>
         </div>
-        <div>
-          <dt>늦어도 만료</dt>
-          <dd>{account.tokenExpiresBy ? dateTime(account.tokenExpiresBy) : "—"}</dd>
-        </div>
+        {account.oauth ? (
+          <div>
+            <dt>변경 알림</dt>
+            <dd>{account.events ? "실시간 (5분마다 확인)" : "준비 중 (1분마다 확인)"}</dd>
+          </div>
+        ) : (
+          <div>
+            <dt>늦어도 만료</dt>
+            <dd>{account.tokenExpiresBy ? dateTime(account.tokenExpiresBy) : "—"}</dd>
+          </div>
+        )}
         <div>
           <dt>읽는 기기</dt>
           <dd>
@@ -162,25 +232,31 @@ function AccountItem({ account, onChanged }: { account: AccountStatus; onChanged
         </div>
       </dl>
 
-      <form className="connect-form" onSubmit={renew}>
-        <label className="visually-hidden" htmlFor={inputId}>
-          {account.name} 새 SmartThings 토큰
-        </label>
-        <input
-          id={inputId}
-          name="token"
-          type="password"
-          required
-          autoComplete="off"
-          spellCheck={false}
-          autoCapitalize="none"
-          maxLength={2048}
-          placeholder="새 토큰"
-        />
-        <button className="primary" type="submit" disabled={busy}>
-          {busy ? "확인 중…" : "갱신"}
-        </button>
-      </form>
+      {account.oauth ? (
+        <a className="primary button-link" href={`${CONNECT_URL}?account=${account.id}`}>
+          Samsung 다시 로그인
+        </a>
+      ) : (
+        <form className="connect-form" onSubmit={renew}>
+          <label className="visually-hidden" htmlFor={inputId}>
+            {account.name} 새 SmartThings 토큰
+          </label>
+          <input
+            id={inputId}
+            name="token"
+            type="password"
+            required
+            autoComplete="off"
+            spellCheck={false}
+            autoCapitalize="none"
+            maxLength={2048}
+            placeholder="새 토큰"
+          />
+          <button className="primary" type="submit" disabled={busy}>
+            {busy ? "확인 중…" : "갱신"}
+          </button>
+        </form>
+      )}
 
       <div className="account-actions">
         <button type="button" className="text-button" onClick={rename} disabled={busy}>
