@@ -5,14 +5,18 @@ import { useEffect, useState } from "react";
 import { useNow } from "@/hooks/useNow";
 import { adminApi } from "@/lib/laundry/api-client";
 import { tokenWarning } from "@/lib/laundry/format";
-import { dateTime } from "@/lib/laundry/log-format";
 import { unwrap } from "@/lib/laundry/queries";
+import { PencilIcon } from "@/components/icons";
 import { MAX_ACCOUNTS, MAX_ACCOUNT_NAME_LENGTH } from "@/lib/laundry/schemas";
 import type { AccountStatus, PollerStatus, TokenRequest } from "@/lib/laundry/types";
 
 const TOKEN_PAGE = "https://account.smartthings.com/tokens";
 
-const STATE_LABELS: Record<AccountStatus["state"], string> = { connected: "Live", expired: "만료", paused: "잠시 대기" };
+const STATE_LABELS: Record<AccountStatus["state"], string> = {
+  connected: "연결됨",
+  expired: "연결 끊김",
+  paused: "잠시 대기",
+};
 
 const CONNECT_URL = "/api/smartthings/connect";
 
@@ -20,13 +24,28 @@ const CONNECT_URL = "/api/smartthings/connect";
 const SIGN_IN_RESULTS = {
   connected: { message: "Samsung 계정을 연결했어요", success: true },
   denied: { message: "Samsung에서 연결을 허용하지 않았어요", success: false },
-  expired: { message: "연결 시간이 지났어요. 다시 시도해 주세요.", success: false },
+  expired: {
+    message: "연결 시간이 지났어요. 다시 시도해 주세요.",
+    success: false,
+  },
   setup: { message: "서버에 SmartThings 앱 설정이 없어요", success: false },
-  "no-machines": { message: "이 계정에서 세탁기나 건조기를 찾지 못했어요", success: false },
-  "no-account": { message: "그 계정을 찾지 못했어요. 페이지를 새로고침해 주세요.", success: false },
-  "too-many": { message: `계정은 ${MAX_ACCOUNTS}개까지 연결할 수 있어요.`, success: false },
+  "no-machines": {
+    message: "이 계정에서 세탁기나 건조기를 찾지 못했어요",
+    success: false,
+  },
+  "no-account": {
+    message: "그 계정을 찾지 못했어요. 페이지를 새로고침해 주세요.",
+    success: false,
+  },
+  "too-many": {
+    message: `계정은 ${MAX_ACCOUNTS}개까지 연결할 수 있어요.`,
+    success: false,
+  },
   plan: { message: "SmartThings 유료 플랜이 필요해요", success: false },
-  error: { message: "연결하지 못했어요. 잠시 후 다시 시도해 주세요.", success: false },
+  error: {
+    message: "연결하지 못했어요. 잠시 후 다시 시도해 주세요.",
+    success: false,
+  },
 } satisfies Record<string, NonNullable<Feedback>>;
 
 const isSignInResult = (key: string): key is keyof typeof SIGN_IN_RESULTS => Object.hasOwn(SIGN_IN_RESULTS, key);
@@ -63,9 +82,9 @@ interface TokenPanelProps {
 }
 
 /**
- * The SmartThings accounts the server reads with: each one's state, when its
- * token expires at the latest, a field for a new token, rename and remove; then
- * a form to add an account. Token inputs are uncontrolled and cleared right
+ * The SmartThings accounts the server reads with: each one's state, how many
+ * machines it reads, re-login (or a field for a new token), rename and remove;
+ * then Samsung sign-in to add an account, with the old token form folded away. Token inputs are uncontrolled and cleared right
  * after submit, so a token never lives in React state.
  */
 export function TokenPanel({ poller, onChanged }: TokenPanelProps) {
@@ -74,15 +93,9 @@ export function TokenPanel({ poller, onChanged }: TokenPanelProps) {
 
   return (
     <section className="panel" aria-labelledby="token-title">
-      <div className="panel-head">
-        <h2 id="token-title">SmartThings</h2>
-        <span className="status" data-state={poller.live ? "live" : "offline"}>
-          <span className="status-dot" aria-hidden="true" />
-          {poller.live ? "Live" : "Offline"}
-        </span>
-      </div>
+      <h2 id="token-title">SmartThings</h2>
 
-      {poller.accounts.length === 0 && <p className="panel-note">연결된 계정이 없어요. 아래에서 토큰을 연결해 주세요.</p>}
+      {poller.accounts.length === 0 && <p className="panel-note">연결된 계정이 없어요.</p>}
 
       <ul className="accounts">
         {poller.accounts.map((account) => (
@@ -105,14 +118,16 @@ export function TokenPanel({ poller, onChanged }: TokenPanelProps) {
       )}
 
       {canAdd ? (
-        <AddAccount nextNumber={poller.accounts.length + 1} onChanged={onChanged} />
+        <details className="token-add">
+          <summary>토큰으로 추가</summary>
+          <AddAccount nextNumber={poller.accounts.length + 1} onChanged={onChanged} />
+          <a className="text-link" href={TOKEN_PAGE} target="_blank" rel="noreferrer">
+            토큰 발급
+          </a>
+        </details>
       ) : (
         <p className="panel-note">계정은 {MAX_ACCOUNTS}개까지 연결할 수 있어요.</p>
       )}
-
-      <a className="text-link" href={TOKEN_PAGE} target="_blank" rel="noreferrer">
-        토큰 발급
-      </a>
     </section>
   );
 }
@@ -135,7 +150,12 @@ async function runAccountAction(accountId: number, change: AccountAction): Promi
 
       return "새 토큰을 연결했어요";
     case "rename":
-      await unwrap(adminApi.renameAccount({ accountId, name: change.name.slice(0, MAX_ACCOUNT_NAME_LENGTH) }));
+      await unwrap(
+        adminApi.renameAccount({
+          accountId,
+          name: change.name.slice(0, MAX_ACCOUNT_NAME_LENGTH),
+        }),
+      );
 
       return "이름을 바꿨어요";
     case "remove":
@@ -205,11 +225,23 @@ function AccountItem({ account, oauthAvailable, onChanged }: AccountItemProps) {
     <li className="account">
       <div className="account-head">
         <h3>{account.name}</h3>
+        <button
+          type="button"
+          className="icon-button rename-button"
+          onClick={rename}
+          disabled={busy}
+          aria-label={`${account.name} 이름 바꾸기`}
+          title="이름 바꾸기"
+        >
+          <PencilIcon />
+        </button>
         <span className="status" data-state={account.state === "connected" ? "live" : "offline"}>
           <span className="status-dot" aria-hidden="true" />
           {STATE_LABELS[account.state]}
         </span>
       </div>
+
+      <p className="account-devices">연결된 기기 {account.machineCount}대</p>
 
       {warning && (
         <p className="notice" role="status">
@@ -217,33 +249,9 @@ function AccountItem({ account, oauthAvailable, onChanged }: AccountItemProps) {
         </p>
       )}
 
-      <dl className="facts">
-        <div>
-          <dt>연결한 시각</dt>
-          <dd>{account.tokenSetAt ? dateTime(account.tokenSetAt) : "—"}</dd>
-        </div>
-        {account.oauth ? (
-          <div>
-            <dt>변경 알림</dt>
-            <dd>{account.events ? "실시간 (5분마다 확인)" : "준비 중 (1분마다 확인)"}</dd>
-          </div>
-        ) : (
-          <div>
-            <dt>늦어도 만료</dt>
-            <dd>{account.tokenExpiresBy ? dateTime(account.tokenExpiresBy) : "—"}</dd>
-          </div>
-        )}
-        <div>
-          <dt>읽는 기기</dt>
-          <dd>
-            {account.machineCount}대 / 찾은 기기 {account.foundCount}대
-          </dd>
-        </div>
-      </dl>
-
       {account.oauth ? (
-        <a className="primary button-link" href={`${CONNECT_URL}?account=${account.id}`}>
-          Samsung 다시 로그인
+        <a className="button-link account-relogin" href={`${CONNECT_URL}?account=${account.id}`}>
+          다시 로그인
         </a>
       ) : (
         <form className="connect-form" onSubmit={renew}>
@@ -273,9 +281,6 @@ function AccountItem({ account, oauthAvailable, onChanged }: AccountItemProps) {
             Samsung 로그인으로 바꾸기
           </a>
         )}
-        <button type="button" className="text-button" onClick={rename} disabled={busy}>
-          이름 바꾸기
-        </button>
         <button type="button" className="text-button" onClick={remove} disabled={busy}>
           계정 삭제
         </button>
@@ -310,7 +315,10 @@ function AddAccount({ nextNumber, onChanged }: { nextNumber: number; onChanged: 
 
     if (!token) return;
 
-    add.mutate({ token, ...(name && { name: name.slice(0, MAX_ACCOUNT_NAME_LENGTH) }) });
+    add.mutate({
+      token,
+      ...(name && { name: name.slice(0, MAX_ACCOUNT_NAME_LENGTH) }),
+    });
   };
 
   return (

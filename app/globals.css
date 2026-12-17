@@ -945,16 +945,24 @@ svg {
   font-variant-numeric: tabular-nums;
 }
 
-/* SmartThings accounts in the admin page, one card each. */
+/* SmartThings accounts in the admin page: a plain list, a line between each. */
 .accounts {
   display: grid;
-  gap: 12px;
-  margin: 0 0 16px;
+  margin: 12px 0 16px;
   padding: 0;
   list-style: none;
 }
 
-.account,
+.account {
+  padding: 14px 0;
+  border-top: 1px solid var(--bg);
+}
+
+.account:first-child {
+  border-top: 0;
+  padding-top: 4px;
+}
+
 .add-account {
   padding: 16px;
   border-radius: 16px;
@@ -970,9 +978,55 @@ svg {
 .account-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 12px;
+  gap: 4px;
+  margin-bottom: 4px;
+}
+
+.account-head .status {
+  margin-left: auto;
+  padding: 0;
+  background: none;
+}
+
+.rename-button {
+  width: 26px;
+  height: 26px;
+}
+
+.rename-button svg {
+  width: 16px;
+  height: 16px;
+}
+
+.account-devices {
+  margin-bottom: 10px;
+  font-size: 13px;
+  color: var(--sub);
+}
+
+.account-relogin {
+  display: inline-block;
+  padding: 8px 14px;
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.token-add {
+  margin-top: 12px;
+  font-size: 13px;
+}
+
+.token-add summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+
+.token-add[open] summary {
+  margin-bottom: 8px;
 }
 
 .account .notice {
@@ -980,7 +1034,10 @@ svg {
   text-align: left;
 }
 
-.account .connect-form input,
+.account .connect-form input {
+  background: var(--bg);
+}
+
 .add-account input {
   background: var(--surface);
 }
