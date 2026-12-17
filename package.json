@@ -13,7 +13,6 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "fake-smartthings": "node tools/fake-smartthings.mjs",
     "gen-key": "node -e \"console.log('LAUNDRY_SESSION_KEY='+require('crypto').randomBytes(32).toString('hex'))\"",
     "gen-vapid": "node -e \"const k=require('web-push').generateVAPIDKeys();console.log('LAUNDRY_VAPID_PUBLIC_KEY='+k.publicKey+'\\nLAUNDRY_VAPID_PRIVATE_KEY='+k.privateKey)\""
   },

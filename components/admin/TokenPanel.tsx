@@ -99,7 +99,6 @@ export function TokenPanel({ poller, onChanged }: TokenPanelProps) {
     <section className="panel" aria-labelledby="token-title">
       <div className="panel-head">
         <h2 id="token-title">SmartThings</h2>
-        <AddAccountButton disabled={!canAdd} oauthAvailable={poller.oauthAvailable} onPickToken={() => setDrafting(true)} />
       </div>
 
       {poller.accounts.length === 0 && !drafting && <p className="panel-note">연결된 계정이 없어요</p>}
@@ -119,6 +118,8 @@ export function TokenPanel({ poller, onChanged }: TokenPanelProps) {
           />
         )}
       </ul>
+
+      <AddAccountButton disabled={!canAdd} oauthAvailable={poller.oauthAvailable} onPickToken={() => setDrafting(true)} />
 
       {signIn && (
         <p className={`feedback${signIn.success ? " success" : ""}`} role="status">
@@ -407,13 +408,13 @@ function AddAccountButton({ disabled, oauthAvailable, onPickToken }: AddAccountB
     <>
       <button
         type="button"
-        className="icon-button filled"
+        className="primary with-icon"
         onClick={() => setOpen(true)}
         disabled={disabled}
-        aria-label="계정 추가"
-        title={disabled ? `계정은 ${MAX_ACCOUNTS}개까지` : "계정 추가"}
+        title={disabled ? `계정은 ${MAX_ACCOUNTS}개까지` : undefined}
       >
         <PlusIcon />
+        계정 추가
       </button>
 
       <Modal open={open} onClose={() => setOpen(false)} id="add-account" labelledBy="add-account-title">

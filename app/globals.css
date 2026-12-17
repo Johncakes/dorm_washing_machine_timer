@@ -854,7 +854,7 @@ svg {
 }
 
 .panel h2 {
-  font-size: 18px;
+  font-size: 20px;
   font-weight: 700;
 }
 
@@ -931,22 +931,23 @@ svg {
 /* SmartThings accounts in the admin page: one card each. */
 .accounts {
   display: grid;
-  gap: 12px;
-  margin: 12px 0 16px;
+  gap: 14px;
+  margin: 12px 0 18px;
   padding: 0;
   list-style: none;
 }
 
 .account {
-  padding: 16px;
-  border-radius: 16px;
+  min-width: 0;
+  padding: 18px 20px;
+  border-radius: 18px;
   background: var(--surface);
 }
 
 .account h3,
 .add-account h3 {
   margin: 0;
-  font-size: 15px;
+  font-size: 17px;
   font-weight: 700;
 }
 
@@ -982,8 +983,8 @@ svg {
   display: flex;
   align-items: center;
   gap: 4px;
-  margin: 4px 0 0 14px;
-  font-size: 13px;
+  margin: 6px 0 0 14px;
+  font-size: 14px;
   color: var(--sub);
 }
 
@@ -1001,11 +1002,11 @@ svg {
 .account .connect-form,
 .account .text-link,
 .account-relogin {
-  margin-top: 10px;
+  margin-top: 14px;
 }
 
 .account-relogin {
-  padding: 8px 14px;
+  padding: 11px 18px;
   border-radius: 10px;
   background: var(--bg);
   color: var(--ink);
@@ -1119,7 +1120,7 @@ dialog#add-account {
 .device-kinds {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  gap: 16px 20px;
 }
 
 @media (max-width: 640px) {
@@ -1148,14 +1149,14 @@ dialog#add-account {
 
 .device-kind-title {
   margin: 0;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 700;
   color: var(--muted);
 }
 
 .device-edit-list {
   display: grid;
-  gap: 4px;
+  gap: 8px;
   margin: 0 0 6px;
   padding: 0;
   list-style: none;
@@ -1165,13 +1166,13 @@ dialog#add-account {
 .device-edit {
   display: grid;
   grid-template-columns: 28px minmax(0, 1fr) auto auto;
-  min-height: 44px;
+  min-height: 58px;
   align-items: center;
-  gap: 8px;
-  padding: 6px 8px;
-  border-radius: 10px;
+  gap: 6px;
+  padding: 8px 8px 8px 10px;
+  border-radius: 14px;
   background: var(--surface);
-  font-size: 14px;
+  font-size: 15px;
 }
 
 .device-edit[data-maintenance] {
@@ -1186,9 +1187,9 @@ dialog#add-account {
 
 .device-link {
   min-width: 0;
-  padding: 7px 8px;
+  padding: 10px 10px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 10px;
   background: var(--bg);
   color: var(--ink);
   font: inherit;
@@ -1270,8 +1271,8 @@ dialog::backdrop {
 .icon-button {
   display: grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  width: 40px;
+  height: 40px;
   padding: 0;
   border: 0;
   border-radius: 50%;
@@ -1303,8 +1304,8 @@ a.icon-button {
 
 /* A bin that was tapped once: the second tap deletes. */
 .delete-confirm {
-  height: 32px;
-  padding: 0 12px;
+  height: 40px;
+  padding: 0 14px;
   border: 0;
   border-radius: 999px;
   background: var(--red);
@@ -1315,11 +1316,43 @@ a.icon-button {
 }
 
 .icon-button.small {
-  width: 28px;
-  height: 28px;
+  width: 36px;
+  height: 36px;
 }
 
 .icon-button.small svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* A button with an icon before its text. */
+.with-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.with-icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* A pill in the header with an icon and a word, like 로그아웃. */
+.bar-button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--sub);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.bar-button svg {
   width: 16px;
   height: 16px;
 }

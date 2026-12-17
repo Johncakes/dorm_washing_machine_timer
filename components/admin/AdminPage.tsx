@@ -43,8 +43,9 @@ export function AdminPage() {
         <Brand />
         <div className="bar-actions">
           {view === "signedIn" && (
-            <button type="button" className="settings-button" aria-label="로그아웃" title="로그아웃" onClick={() => signOut.mutate()}>
+            <button type="button" className="bar-button" onClick={() => signOut.mutate()}>
               <SignOutIcon />
+              로그아웃
             </button>
           )}
           <SettingsButton />

@@ -3,14 +3,13 @@ import { z } from "zod";
 import type { LiveMachineState, MachineKind, MachineStatus, SmartThingsMachine } from "@/lib/laundry/types";
 import { MACHINES_PER_KIND } from "@/lib/laundry/machines";
 import { DEVICE_ID_PATTERN, type DeviceEntry } from "./devices";
+import { DEMO_TOKEN, fakeDevicesResponse } from "./fake-smartthings";
 import { cachedHealth } from "./health-cache";
 
-/**
- * The devices API. Outside production builds, LAUNDRY_ST_API_BASE can point it
- * at `tools/fake-smartthings.mjs` to try the app with pretend machines.
- */
-const API_BASE =
-  (process.env.NODE_ENV !== "production" && process.env.LAUNDRY_ST_API_BASE?.trim()) || "https://api.smartthings.com/v1/devices";
+const API_BASE = "https://api.smartthings.com/v1/devices";
+
+/** The pretend-machines token, accepted only outside production builds. */
+export const isDemoToken = (token: string) => process.env.NODE_ENV !== "production" && token === DEMO_TOKEN;
 
 const TIMEOUT_MS = 8_000;
 
@@ -379,6 +378,14 @@ export function normalizeStatus(
 async function samsungFetch<S extends z.ZodType>(url: string, token: string, schema: S): Promise<z.infer<S>> {
   // Only ever send the token to the devices API.
   if (url !== API_BASE && !url.startsWith(`${API_BASE}/`) && !url.startsWith(`${API_BASE}?`)) throw new UpstreamError(502);
+
+  if (isDemoToken(token)) {
+    const fake = fakeDevicesResponse(url.slice(API_BASE.length));
+
+    if (fake === null) throw new UpstreamError(404);
+
+    return schema.parse(fake);
+  }
 
   let response: Response;
 

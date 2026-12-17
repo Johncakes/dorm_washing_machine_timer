@@ -1,28 +1,40 @@
-#!/usr/bin/env node
-// A pretend SmartThings devices API for trying the app without real machines.
-// Serves 16 washers and dryers (다산 and 율곡, four of each) that keep running
-// cycles on a loop, so the dashboard and history fill with believable data.
-//
-//   npm run fake-smartthings            # listens on 127.0.0.1:3999
-//   LAUNDRY_ST_API_BASE=http://127.0.0.1:3999/v1/devices npm run dev
-//
-// Then add an account in /admin with 임시 토큰 연결 and any token of 20+ letters,
-// e.g. fake-token-fake-token.
-// The app only reads LAUNDRY_ST_API_BASE outside production builds.
+import "server-only";
+import type { AdminSlot } from "@/lib/laundry/types";
 
-import { createServer } from "node:http";
+/**
+ * Pretend SmartThings devices for trying the app on a dev machine: the token
+ * "1234" (see `isDemoToken`) reads these instead of calling Samsung. 16 washers
+ * and dryers (다산 and 율곡, five of each) loop through cycles, one is always
+ * off line and one sits idle with its door open. Never used in production builds.
+ */
 
-const PORT = Number(process.env.FAKE_ST_PORT ?? 3999);
+export const DEMO_TOKEN = "1234";
+
 const MINUTE = 60_000;
 
-const machines = [];
+interface FakeMachine {
+  deviceId: string;
+  area: string;
+  number: number;
+  label: string;
+  kind: "washer" | "dryer";
+  run: number;
+  period: number;
+  offset: number;
+  offline: boolean;
+  idle: boolean;
+}
+
+const machines: FakeMachine[] = [];
 
 for (const [a, area] of ["다산", "율곡"].entries())
-  for (const [k, kind] of ["washer", "dryer"].entries())
-    for (let n = 1; n <= 4; n++) {
+  for (const [k, kind] of (["washer", "dryer"] as const).entries())
+    for (let n = 1; n <= 5; n++) {
       const i = machines.length;
       machines.push({
         deviceId: `00000000-0000-4000-8000-${String(a * 100 + k * 10 + n).padStart(12, "0")}`,
+        area,
+        number: n,
         label: `${area} ${kind === "washer" ? "세탁기" : "건조기"} ${n}`,
         kind,
         // Washers run 45 minutes in a 75-minute loop, dryers 60 in 95; each starts at its own offset.
@@ -35,14 +47,14 @@ for (const [a, area] of ["다산", "율곡"].entries())
       });
     }
 
-const capability = (kind) => (kind === "washer" ? "samsungce.washerOperatingState" : "samsungce.dryerOperatingState");
+const capability = (kind: FakeMachine["kind"]) => (kind === "washer" ? "samsungce.washerOperatingState" : "samsungce.dryerOperatingState");
 
 /** Where a machine is in its loop right now. */
-function stateOf(machine, now = Date.now()) {
+function stateOf(machine: FakeMachine, now = Date.now()) {
   const minute = Math.floor(now / MINUTE);
   const t = (minute + machine.offset) % machine.period;
   const loopStart = (minute - t) * MINUTE;
-  const iso = (ms) => new Date(ms).toISOString();
+  const iso = (ms: number) => new Date(ms).toISOString();
   const stamp = iso(minute * MINUTE);
 
   if (machine.idle || t >= machine.run) {
@@ -75,7 +87,7 @@ function stateOf(machine, now = Date.now()) {
 }
 
 /** `components.main` of `GET /devices/{id}/status`. */
-function mainStatus(machine) {
+function mainStatus(machine: FakeMachine) {
   const s = stateOf(machine);
   const jobKey = machine.kind === "washer" ? "washerJobState" : "dryerJobState";
 
@@ -92,11 +104,11 @@ function mainStatus(machine) {
   };
 }
 
-const health = (machine) => ({ state: machine.offline ? "OFFLINE" : "ONLINE" });
+const health = (machine: FakeMachine) => ({ state: machine.offline ? "OFFLINE" : "ONLINE" });
 
-function listItem(machine, withStatus) {
+function listItem(machine: FakeMachine, withStatus: boolean) {
   const main = mainStatus(machine);
-  const capabilities = Object.keys(main).map((id) => (withStatus ? { id, status: main[id] } : { id }));
+  const capabilities = Object.entries(main).map(([id, status]) => (withStatus ? { id, status } : { id }));
 
   return {
     deviceId: machine.deviceId,
@@ -106,30 +118,31 @@ function listItem(machine, withStatus) {
   };
 }
 
-const server = createServer((request, response) => {
-  const url = new URL(request.url ?? "/", "http://localhost");
+/**
+ * The JSON Samsung would send for a devices API request, given the part of the
+ * URL after `/v1/devices`; null for a device that doesn't exist.
+ */
+export function fakeDevicesResponse(rest: string) {
+  const url = new URL(rest || "/", "http://fake");
 
-  const send = (status, body) => {
-    response.writeHead(status, { "content-type": "application/json" });
-    response.end(JSON.stringify(body));
-  };
-
-  if (!request.headers.authorization?.startsWith("Bearer ")) return send(401, { error: "no token" });
-
-  if (url.pathname === "/v1/devices") {
+  if (url.pathname === "/") {
     const withStatus = url.searchParams.get("includeStatus") === "true";
 
-    return send(200, { items: machines.map((m) => listItem(m, withStatus)), _links: {} });
+    return { items: machines.map((m) => listItem(m, withStatus)), _links: {} };
   }
 
-  const match = url.pathname.match(/^\/v1\/devices\/([0-9a-f-]+)\/(status|health)$/);
+  const match = url.pathname.match(/^\/([0-9a-f-]+)\/(status|health)$/);
   const machine = match && machines.find((m) => m.deviceId === match[1]);
 
-  if (!machine) return send(404, { error: "not found" });
+  if (!match || !machine) return null;
 
-  return send(200, match[2] === "health" ? health(machine) : { components: { main: mainStatus(machine) } });
-});
+  return match[2] === "health" ? health(machine) : { components: { main: mainStatus(machine) } };
+}
 
-server.listen(PORT, "127.0.0.1", () =>
-  console.log(`Fake SmartThings on http://127.0.0.1:${PORT}/v1/devices (${machines.length} machines)`),
-);
+/** Every slot linked to the pretend machine of its area, kind and number; slots without one are left unlinked. */
+export function demoLayout(layout: readonly AdminSlot[]): AdminSlot[] {
+  return layout.map((slot) => ({
+    ...slot,
+    deviceId: machines.find((m) => m.area === slot.area && m.kind === slot.kind && String(m.number) === slot.name)?.deviceId ?? null,
+  }));
+}
