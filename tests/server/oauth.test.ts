@@ -11,6 +11,7 @@ import {
   pollOnce,
   pollerStatus,
   resetPoller,
+  tokenExpiresBy,
   usePollerDatabase,
 } from "@/lib/server/poller";
 import { DEVICE_ID, SESSION_KEY, SESSION_MACHINES, TOKEN, mockSamsung, runningWasher } from "../helpers";
@@ -199,6 +200,15 @@ describe("OAuth accounts", () => {
     expect(calls.list).toBe(2);
     await pollOnce(now + FALLBACK_RESYNC_MS + EVENT_RESYNC_MS);
     expect(calls.list).toBe(3);
+  });
+
+  it("never reports an OAuth-only setup as unconnected or expiring", async () => {
+    samsung();
+    await adoptToken(TOKEN, SESSION_MACHINES, [], { grant });
+
+    const end = Date.parse(tokenExpiresBy() ?? "");
+
+    expect(end - Date.now()).toBeGreaterThan(24 * 3_600_000);
   });
 
   it("reads a machine two accounts share with the OAuth one", async () => {

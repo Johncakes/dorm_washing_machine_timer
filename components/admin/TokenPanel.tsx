@@ -161,7 +161,9 @@ function AccountItem({ account, oauthAvailable, onChanged }: AccountItemProps) {
       ? account.oauth
         ? "Samsung 연결이 끊겼어요. 다시 로그인해 주세요."
         : "토큰이 만료됐어요. 새 토큰을 연결해 주세요."
-      : tokenWarning(account.tokenExpiresBy, now);
+      : account.oauth
+        ? null
+        : tokenWarning(account.tokenExpiresBy, now);
 
   const inputId = `account-token-${account.id}`;
 

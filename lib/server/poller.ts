@@ -841,7 +841,16 @@ export function tokenExpiresBy(): string | null {
     return end ? [end] : [];
   });
 
-  return times.sort()[0] ?? null;
+  const first = times.sort()[0];
+
+  if (first) return first;
+
+  // Only OAuth accounts: they renew themselves well before this, so the dashboard never warns about them.
+  const oauthEnds = state.accounts.flatMap((account) =>
+    account.token && account.oauth ? [account.oauth.expiresAt + TOKEN_LIFETIME_MS] : [],
+  );
+
+  return oauthEnds.length > 0 ? new Date(Math.min(...oauthEnds)).toISOString() : null;
 }
 
 /** What the server knows about its own polling, for the admin page. */
