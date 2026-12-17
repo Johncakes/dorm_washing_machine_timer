@@ -833,7 +833,12 @@ svg {
   width: 100%;
   max-width: 920px;
   margin: 0 auto;
-  padding: 16px 20px 32px;
+  padding: 16px 20px calc(64px + env(safe-area-inset-bottom));
+}
+
+/* The page scrolls inside .admin, so its sections must keep their full height. */
+.admin > * {
+  flex-shrink: 0;
 }
 
 .text-link {
@@ -1074,7 +1079,7 @@ dialog#add-account {
 
 @media (max-width: 640px) {
   .admin {
-    padding: 14px 16px 28px;
+    padding: 14px 16px calc(64px + env(safe-area-inset-bottom));
   }
 }
 
