@@ -5,7 +5,13 @@ import { MACHINES_PER_KIND } from "@/lib/laundry/machines";
 import { DEVICE_ID_PATTERN, type DeviceEntry } from "./devices";
 import { cachedHealth } from "./health-cache";
 
-const API_BASE = "https://api.smartthings.com/v1/devices";
+/**
+ * The devices API. Outside production builds, LAUNDRY_ST_API_BASE can point it
+ * at `tools/fake-smartthings.mjs` to try the app with pretend machines.
+ */
+const API_BASE =
+  (process.env.NODE_ENV !== "production" && process.env.LAUNDRY_ST_API_BASE?.trim()) || "https://api.smartthings.com/v1/devices";
+
 const TIMEOUT_MS = 8_000;
 
 /** A failed SmartThings request, carrying the HTTP status to map to a user-facing error. */
