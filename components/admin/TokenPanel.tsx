@@ -7,7 +7,8 @@ import { adminApi } from "@/lib/laundry/api-client";
 import { tokenWarning } from "@/lib/laundry/format";
 import { unwrap } from "@/lib/laundry/queries";
 import { Modal } from "@/components/Modal";
-import { CloseIcon, KeyIcon, MachineIcon, PencilIcon, PlusIcon, RefreshIcon, TrashIcon } from "@/components/icons";
+import { CloseIcon, KeyIcon, MachineIcon, PencilIcon, PlusIcon, RefreshIcon } from "@/components/icons";
+import { DeleteButton } from "./DeleteButton";
 import { MAX_ACCOUNTS, MAX_ACCOUNT_NAME_LENGTH } from "@/lib/laundry/schemas";
 import type { AccountStatus, PollerStatus, TokenRequest } from "@/lib/laundry/types";
 
@@ -213,8 +214,6 @@ function AccountItem({ account, oauthAvailable, onChanged }: AccountItemProps) {
   };
 
   const remove = () => {
-    if (!window.confirm(`${account.name} 계정을 삭제할까요? 이 계정으로만 읽던 기기는 연결이 끊겨요.`)) return;
-
     mutation.mutate({ action: "remove" });
   };
 
@@ -261,16 +260,7 @@ function AccountItem({ account, oauthAvailable, onChanged }: AccountItemProps) {
               <KeyIcon />
             </button>
           )}
-          <button
-            type="button"
-            className="icon-button danger"
-            onClick={remove}
-            disabled={busy}
-            aria-label={`${account.name} 삭제`}
-            title="계정 삭제"
-          >
-            <TrashIcon />
-          </button>
+          <DeleteButton label={account.name} onConfirm={remove} disabled={busy} />
         </div>
       </div>
 

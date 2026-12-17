@@ -5,7 +5,8 @@ import { useEffect, useState } from "react";
 import { adminApi } from "@/lib/laundry/api-client";
 import { KIND_LABELS } from "@/lib/laundry/format";
 import { AREAS, type AreaName, MAX_SLOTS_PER_ROW, ROW_KINDS, linkDevice, numberByPosition, rowSlots } from "@/lib/laundry/machines";
-import { PlusIcon, TrashIcon, UndoIcon, WrenchIcon } from "@/components/icons";
+import { PlusIcon, UndoIcon, WrenchIcon } from "@/components/icons";
+import { DeleteButton } from "./DeleteButton";
 import { adminDevicesQuery, isNotAdmin, queryKeys, unwrap } from "@/lib/laundry/queries";
 import type { AdminDevicesResponse, AdminSlot, ListedMachine, MachineKind } from "@/lib/laundry/types";
 
@@ -262,15 +263,7 @@ function DeviceRow({ slot, smartThings, draft, onLink, onMaintenance, onRemove }
         <WrenchIcon />
       </button>
 
-      <button
-        type="button"
-        className="icon-button danger"
-        aria-label={`${slot.area} ${KIND_LABELS[slot.kind]} ${slot.name} 삭제`}
-        title="삭제"
-        onClick={onRemove}
-      >
-        <TrashIcon />
-      </button>
+      <DeleteButton label={`${slot.area} ${KIND_LABELS[slot.kind]} ${slot.name}`} onConfirm={onRemove} />
     </li>
   );
 }
