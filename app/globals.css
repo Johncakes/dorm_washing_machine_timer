@@ -864,10 +864,10 @@ svg {
   color: var(--ink);
 }
 
-.panel {
-  padding: 20px;
-  border-radius: 20px;
-  background: var(--surface);
+/* Admin sections sit on the page, a divider between each. */
+.panel + .panel {
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
 }
 
 .panel h2 {
@@ -884,7 +884,7 @@ svg {
 }
 
 .panel-head .status {
-  background: var(--bg);
+  background: var(--surface);
 }
 
 .panel-note {
@@ -924,7 +924,7 @@ svg {
   padding: 12px 14px;
   border: 0;
   border-radius: 12px;
-  background: var(--bg);
+  background: var(--surface);
 }
 
 .facts {
@@ -945,26 +945,24 @@ svg {
   font-variant-numeric: tabular-nums;
 }
 
-/* SmartThings accounts in the admin page: a plain list, a line between each. */
+/* SmartThings accounts in the admin page: one card each. */
 .accounts {
   display: grid;
+  gap: 12px;
   margin: 12px 0 16px;
   padding: 0;
   list-style: none;
 }
 
 .account {
-  padding: 14px 0;
-  border-top: 1px solid var(--bg);
-}
-
-.account:first-child {
-  border-top: 0;
-  padding-top: 4px;
+  padding: 16px;
+  border-radius: 16px;
+  background: var(--surface);
 }
 
 .account h3,
 .add-account h3 {
+  margin: 0;
   font-size: 15px;
   font-weight: 700;
 }
@@ -982,12 +980,12 @@ svg {
   background: none;
 }
 
-.rename-button {
+.icon-button.rename-button {
   width: 26px;
   height: 26px;
 }
 
-.rename-button svg {
+.icon-button.rename-button svg {
   width: 16px;
   height: 16px;
 }
@@ -1156,7 +1154,7 @@ dialog#add-account {
   gap: 8px;
   padding: 6px 8px;
   border-radius: 10px;
-  background: var(--bg);
+  background: var(--surface);
   font-size: 14px;
 }
 
@@ -1175,7 +1173,7 @@ dialog#add-account {
   padding: 7px 8px;
   border: 0;
   border-radius: 8px;
-  background: var(--surface);
+  background: var(--bg);
   color: var(--ink);
   font: inherit;
 }
@@ -1805,4 +1803,8 @@ dialog#install-guide {
 .button-link {
   display: inline-block;
   text-decoration: none;
+}
+
+.account .feedback:empty {
+  display: none;
 }
