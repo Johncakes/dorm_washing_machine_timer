@@ -387,17 +387,17 @@ function AddAccountButton({ nextNumber, oauthAvailable, onChanged }: AddAccountB
             {oauthAvailable ? (
               <a className="add-choice" href={CONNECT_URL}>
                 <strong>삼성 계정 연결</strong>
-                <span>Samsung 계정으로 로그인해요. 연결이 저절로 유지돼요.</span>
+                <span>기본 설정</span>
               </a>
             ) : (
               <div className="add-choice" aria-disabled="true">
                 <strong>삼성 계정 연결</strong>
-                <span>이 서버에 SmartThings 앱 설정(LAUNDRY_ST_CLIENT_ID, LAUNDRY_ST_CLIENT_SECRET)이 없어요.</span>
+                <span>SmartThings 콘솔 페이지에서 앱 등록해주세요.</span>
               </div>
             )}
             <button type="button" className="add-choice" onClick={() => setStep("token")}>
               <strong>임시 토큰 연결</strong>
-              <span>SmartThings 개인 토큰을 붙여 넣어요. 24시간 뒤 만료돼요.</span>
+              <span>24시간 임시용</span>
             </button>
           </div>
         ) : (
