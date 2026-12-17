@@ -999,8 +999,18 @@ svg {
 
 .account .notice,
 .account .connect-form,
-.account .text-link {
+.account .text-link,
+.account-relogin {
   margin-top: 10px;
+}
+
+.account-relogin {
+  padding: 8px 14px;
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
 }
 
 .account .text-link {

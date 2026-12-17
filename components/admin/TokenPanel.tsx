@@ -7,7 +7,7 @@ import { adminApi } from "@/lib/laundry/api-client";
 import { tokenWarning } from "@/lib/laundry/format";
 import { unwrap } from "@/lib/laundry/queries";
 import { Modal } from "@/components/Modal";
-import { CloseIcon, KeyIcon, MachineIcon, PencilIcon, PlusIcon, RefreshIcon } from "@/components/icons";
+import { CloseIcon, KeyIcon, MachineIcon, PencilIcon, PlusIcon } from "@/components/icons";
 import { DeleteButton } from "./DeleteButton";
 import { MAX_ACCOUNTS, MAX_ACCOUNT_NAME_LENGTH } from "@/lib/laundry/schemas";
 import type { AccountStatus, PollerStatus, TokenRequest } from "@/lib/laundry/types";
@@ -172,7 +172,6 @@ interface AccountItemProps {
 function AccountItem({ account, oauthAvailable, onChanged }: AccountItemProps) {
   const now = useNow(30_000);
   const [feedback, setFeedback] = useState<Feedback>(null);
-  const [tokenOpen, setTokenOpen] = useState(false);
 
   const warning =
     account.state === "expired"
@@ -218,7 +217,6 @@ function AccountItem({ account, oauthAvailable, onChanged }: AccountItemProps) {
   };
 
   const connected = account.state === "connected";
-  const signInLabel = account.oauth ? "다시 로그인" : "Samsung 로그인으로 바꾸기";
 
   return (
     <li className="account">
@@ -243,23 +241,6 @@ function AccountItem({ account, oauthAvailable, onChanged }: AccountItemProps) {
         </button>
 
         <div className="account-tools">
-          {(account.oauth || oauthAvailable) && (
-            <a className="icon-button" href={`${CONNECT_URL}?account=${account.id}`} aria-label={signInLabel} title={signInLabel}>
-              <RefreshIcon />
-            </a>
-          )}
-          {!account.oauth && (
-            <button
-              type="button"
-              className="icon-button"
-              aria-label="새 토큰"
-              title="새 토큰"
-              aria-expanded={tokenOpen}
-              onClick={() => setTokenOpen((open) => !open)}
-            >
-              <KeyIcon />
-            </button>
-          )}
           <DeleteButton label={account.name} onConfirm={remove} disabled={busy} />
         </div>
       </div>
@@ -276,7 +257,13 @@ function AccountItem({ account, oauthAvailable, onChanged }: AccountItemProps) {
         </p>
       )}
 
-      {!account.oauth && (tokenOpen || account.state === "expired") && (
+      {account.oauth && (
+        <a className="button-link account-relogin" href={`${CONNECT_URL}?account=${account.id}`}>
+          다시 로그인
+        </a>
+      )}
+
+      {!account.oauth && (
         <form className="connect-form" onSubmit={renew}>
           <label className="visually-hidden" htmlFor={inputId}>
             {account.name} 새 SmartThings 토큰
@@ -296,6 +283,12 @@ function AccountItem({ account, oauthAvailable, onChanged }: AccountItemProps) {
             {busy ? "확인 중…" : "갱신"}
           </button>
         </form>
+      )}
+
+      {!account.oauth && oauthAvailable && (
+        <a className="text-link" href={`${CONNECT_URL}?account=${account.id}`}>
+          Samsung 로그인으로 바꾸기
+        </a>
       )}
 
       <p className={`feedback${feedback?.success ? " success" : ""}`} role="status" aria-live="polite">
