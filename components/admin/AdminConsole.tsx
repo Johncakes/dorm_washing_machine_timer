@@ -1,8 +1,7 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect } from "react";
-import { adminApi } from "@/lib/laundry/api-client";
 import { adminStatusQuery, isNotAdmin, queryKeys } from "@/lib/laundry/queries";
 import { DevicesPanel } from "./DevicesPanel";
 import { TokenPanel } from "./TokenPanel";
@@ -29,11 +28,6 @@ export function AdminConsole({ onSignedOut }: AdminConsoleProps) {
     void queryClient.invalidateQueries({ queryKey: queryKeys.adminDevices });
   }, [queryClient]);
 
-  const signOut = useMutation({
-    mutationFn: () => adminApi.logout(),
-    onSettled: onSignedOut,
-  });
-
   return (
     <>
       {error && (
@@ -43,9 +37,6 @@ export function AdminConsole({ onSignedOut }: AdminConsoleProps) {
       )}
       {status.data && <TokenPanel poller={status.data} onChanged={reload} />}
       <DevicesPanel onSaved={reload} onSignedOut={onSignedOut} />
-      <button type="button" className="text-button sign-out" onClick={() => signOut.mutate()}>
-        로그아웃
-      </button>
     </>
   );
 }

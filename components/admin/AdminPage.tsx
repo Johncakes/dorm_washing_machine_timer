@@ -1,13 +1,13 @@
 "use client";
 
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import Link from "next/link";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
+import { adminApi } from "@/lib/laundry/api-client";
 import { adminSessionQuery, queryKeys } from "@/lib/laundry/queries";
 import type { AdminSessionResponse } from "@/lib/laundry/types";
 import { Brand } from "../Brand";
 import { useHourCycle } from "@/hooks/useHourCycle";
-import { BackIcon } from "../icons";
+import { SignOutIcon } from "../icons";
 import { SettingsButton } from "../Settings";
 import { AdminConsole } from "./AdminConsole";
 import { LoginForm } from "./LoginForm";
@@ -34,6 +34,7 @@ export function AdminPage() {
 
   // Stable, so the console's queries don't restart on every render.
   const signedOut = useCallback(() => setAdmin(false), [setAdmin]);
+  const signOut = useMutation({ mutationFn: () => adminApi.logout(), onSettled: signedOut });
   const view = session.isPending ? "checking" : session.data?.admin ? "signedIn" : "signedOut";
 
   return (
@@ -41,14 +42,14 @@ export function AdminPage() {
       <header className="bar">
         <Brand />
         <div className="bar-actions">
+          {view === "signedIn" && (
+            <button type="button" className="settings-button" aria-label="로그아웃" title="로그아웃" onClick={() => signOut.mutate()}>
+              <SignOutIcon />
+            </button>
+          )}
           <SettingsButton />
         </div>
       </header>
-
-      <Link className="back-link" href="/">
-        <BackIcon />
-        대시보드
-      </Link>
 
       {view === "signedOut" && <LoginForm onSignedIn={() => setAdmin(true)} />}
       {view === "signedIn" && <AdminConsole onSignedOut={signedOut} />}

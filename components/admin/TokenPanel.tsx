@@ -7,7 +7,7 @@ import { adminApi } from "@/lib/laundry/api-client";
 import { tokenWarning } from "@/lib/laundry/format";
 import { unwrap } from "@/lib/laundry/queries";
 import { Modal } from "@/components/Modal";
-import { CloseIcon, PencilIcon } from "@/components/icons";
+import { CloseIcon, KeyIcon, MachineIcon, PencilIcon, PlusIcon, RefreshIcon, TrashIcon } from "@/components/icons";
 import { MAX_ACCOUNTS, MAX_ACCOUNT_NAME_LENGTH } from "@/lib/laundry/schemas";
 import type { AccountStatus, PollerStatus, TokenRequest } from "@/lib/laundry/types";
 
@@ -96,9 +96,12 @@ export function TokenPanel({ poller, onChanged }: TokenPanelProps) {
 
   return (
     <section className="panel" aria-labelledby="token-title">
-      <h2 id="token-title">SmartThings</h2>
+      <div className="panel-head">
+        <h2 id="token-title">SmartThings</h2>
+        <AddAccountButton disabled={!canAdd} oauthAvailable={poller.oauthAvailable} onPickToken={() => setDrafting(true)} />
+      </div>
 
-      {poller.accounts.length === 0 && !drafting && <p className="panel-note">연결된 계정이 없어요.</p>}
+      {poller.accounts.length === 0 && !drafting && <p className="panel-note">연결된 계정이 없어요</p>}
 
       <ul className="accounts">
         {poller.accounts.map((account) => (
@@ -120,12 +123,6 @@ export function TokenPanel({ poller, onChanged }: TokenPanelProps) {
         <p className={`feedback${signIn.success ? " success" : ""}`} role="status">
           {signIn.message}
         </p>
-      )}
-
-      {canAdd ? (
-        <AddAccountButton oauthAvailable={poller.oauthAvailable} onPickToken={() => setDrafting(true)} />
-      ) : (
-        <p className="panel-note">계정은 {MAX_ACCOUNTS}개까지 연결할 수 있어요.</p>
       )}
     </section>
   );
@@ -174,12 +171,13 @@ interface AccountItemProps {
 function AccountItem({ account, oauthAvailable, onChanged }: AccountItemProps) {
   const now = useNow(30_000);
   const [feedback, setFeedback] = useState<Feedback>(null);
+  const [tokenOpen, setTokenOpen] = useState(false);
 
   const warning =
     account.state === "expired"
       ? account.oauth
-        ? "Samsung 연결이 끊겼어요. 다시 로그인해 주세요."
-        : "토큰이 만료됐어요. 새 토큰을 연결해 주세요."
+        ? "다시 로그인해 주세요"
+        : "토큰이 만료됐어요"
       : account.oauth
         ? null
         : tokenWarning(account.tokenExpiresBy, now);
@@ -220,13 +218,23 @@ function AccountItem({ account, oauthAvailable, onChanged }: AccountItemProps) {
     mutation.mutate({ action: "remove" });
   };
 
+  const connected = account.state === "connected";
+  const signInLabel = account.oauth ? "다시 로그인" : "Samsung 로그인으로 바꾸기";
+
   return (
     <li className="account">
       <div className="account-head">
+        <span
+          className="status-dot"
+          data-state={connected ? "live" : "offline"}
+          role="img"
+          aria-label={STATE_LABELS[account.state]}
+          title={STATE_LABELS[account.state]}
+        />
         <h3>{account.name}</h3>
         <button
           type="button"
-          className="icon-button rename-button"
+          className="icon-button small"
           onClick={rename}
           disabled={busy}
           aria-label={`${account.name} 이름 바꾸기`}
@@ -234,13 +242,43 @@ function AccountItem({ account, oauthAvailable, onChanged }: AccountItemProps) {
         >
           <PencilIcon />
         </button>
-        <span className="status" data-state={account.state === "connected" ? "live" : "offline"}>
-          <span className="status-dot" aria-hidden="true" />
-          {STATE_LABELS[account.state]}
-        </span>
+
+        <div className="account-tools">
+          {(account.oauth || oauthAvailable) && (
+            <a className="icon-button" href={`${CONNECT_URL}?account=${account.id}`} aria-label={signInLabel} title={signInLabel}>
+              <RefreshIcon />
+            </a>
+          )}
+          {!account.oauth && (
+            <button
+              type="button"
+              className="icon-button"
+              aria-label="새 토큰"
+              title="새 토큰"
+              aria-expanded={tokenOpen}
+              onClick={() => setTokenOpen((open) => !open)}
+            >
+              <KeyIcon />
+            </button>
+          )}
+          <button
+            type="button"
+            className="icon-button danger"
+            onClick={remove}
+            disabled={busy}
+            aria-label={`${account.name} 삭제`}
+            title="계정 삭제"
+          >
+            <TrashIcon />
+          </button>
+        </div>
       </div>
 
-      <p className="account-devices">연결된 기기 {account.machineCount}대</p>
+      <p className="account-meta">
+        <MachineIcon />
+        <span>{account.machineCount}대</span>
+        {!connected && !warning && <span className="account-state">{STATE_LABELS[account.state]}</span>}
+      </p>
 
       {warning && (
         <p className="notice" role="status">
@@ -248,11 +286,7 @@ function AccountItem({ account, oauthAvailable, onChanged }: AccountItemProps) {
         </p>
       )}
 
-      {account.oauth ? (
-        <a className="button-link account-relogin" href={`${CONNECT_URL}?account=${account.id}`}>
-          다시 로그인
-        </a>
-      ) : (
+      {!account.oauth && (tokenOpen || account.state === "expired") && (
         <form className="connect-form" onSubmit={renew}>
           <label className="visually-hidden" htmlFor={inputId}>
             {account.name} 새 SmartThings 토큰
@@ -273,17 +307,6 @@ function AccountItem({ account, oauthAvailable, onChanged }: AccountItemProps) {
           </button>
         </form>
       )}
-
-      <div className="account-actions">
-        {!account.oauth && oauthAvailable && (
-          <a className="text-button" href={`${CONNECT_URL}?account=${account.id}`}>
-            Samsung 로그인으로 바꾸기
-          </a>
-        )}
-        <button type="button" className="text-button" onClick={remove} disabled={busy}>
-          계정 삭제
-        </button>
-      </div>
 
       <p className={`feedback${feedback?.success ? " success" : ""}`} role="status" aria-live="polite">
         {feedback?.message}
@@ -336,10 +359,11 @@ function AddAccount({ nextNumber, onAdded, onCancel }: AddAccountProps) {
     <li className="account">
       <form className="add-account" onSubmit={handleSubmit}>
         <div className="account-head">
+          <KeyIcon />
           <h3>{name}</h3>
           <button
             type="button"
-            className="icon-button rename-button"
+            className="icon-button small"
             onClick={rename}
             disabled={busy}
             aria-label={`${name} 이름 바꾸기`}
@@ -347,6 +371,11 @@ function AddAccount({ nextNumber, onAdded, onCancel }: AddAccountProps) {
           >
             <PencilIcon />
           </button>
+          <div className="account-tools">
+            <button type="button" className="icon-button" onClick={onCancel} disabled={busy} aria-label="취소" title="취소">
+              <CloseIcon />
+            </button>
+          </div>
         </div>
         <div className="connect-form">
           <label className="visually-hidden" htmlFor="new-account-token">
@@ -368,14 +397,9 @@ function AddAccount({ nextNumber, onAdded, onCancel }: AddAccountProps) {
             {busy ? "확인 중…" : "연결"}
           </button>
         </div>
-        <div className="account-actions">
-          <a className="text-button" href={TOKEN_PAGE} target="_blank" rel="noreferrer">
-            토큰 발급
-          </a>
-          <button type="button" className="text-button" onClick={onCancel} disabled={busy}>
-            취소
-          </button>
-        </div>
+        <a className="text-link" href={TOKEN_PAGE} target="_blank" rel="noreferrer">
+          토큰 발급 ↗
+        </a>
         <p className={`feedback${feedback?.success ? " success" : ""}`} role="status" aria-live="polite">
           {feedback?.message}
         </p>
@@ -385,19 +409,28 @@ function AddAccount({ nextNumber, onAdded, onCancel }: AddAccountProps) {
 }
 
 interface AddAccountButtonProps {
+  /** Already at the most accounts the server reads with. */
+  disabled: boolean;
   oauthAvailable: boolean;
   /** 임시 토큰 연결 was picked: add a token row to the list. */
   onPickToken: () => void;
 }
 
 /** 계정 추가: a pop-up that offers Samsung sign-in (the main way) or a temporary token. */
-function AddAccountButton({ oauthAvailable, onPickToken }: AddAccountButtonProps) {
+function AddAccountButton({ disabled, oauthAvailable, onPickToken }: AddAccountButtonProps) {
   const [open, setOpen] = useState(false);
 
   return (
     <>
-      <button type="button" className="primary" onClick={() => setOpen(true)}>
-        계정 추가
+      <button
+        type="button"
+        className="icon-button filled"
+        onClick={() => setOpen(true)}
+        disabled={disabled}
+        aria-label="계정 추가"
+        title={disabled ? `계정은 ${MAX_ACCOUNTS}개까지` : "계정 추가"}
+      >
+        <PlusIcon />
       </button>
 
       <Modal open={open} onClose={() => setOpen(false)} id="add-account" labelledBy="add-account-title">

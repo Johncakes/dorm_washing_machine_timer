@@ -115,3 +115,71 @@ export function PencilIcon() {
     </svg>
   );
 }
+
+const stroke = { stroke: "currentColor", strokeWidth: 1.9, strokeLinecap: "round", strokeLinejoin: "round" } as const;
+
+/** Plus: add. */
+export function PlusIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M12 5v14M5 12h14" {...stroke} />
+    </svg>
+  );
+}
+
+/** Bin: remove. */
+export function TrashIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5M10 11v5M14 11v5" {...stroke} />
+    </svg>
+  );
+}
+
+/** Circular arrow: sign in again. */
+export function RefreshIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4v4h-4" {...stroke} />
+    </svg>
+  );
+}
+
+/** Key: a pasted token. */
+export function KeyIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <circle cx="8" cy="15" r="4" {...stroke} />
+      <path d="m11 12 8.5-8.5M16.5 6.5l2.5 2.5M14 9l2 2" {...stroke} />
+    </svg>
+  );
+}
+
+/** Door with an arrow: sign out. */
+export function SignOutIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M10 4.5H6a1.5 1.5 0 0 0-1.5 1.5v12A1.5 1.5 0 0 0 6 19.5h4M15 8l4 4-4 4M19 12H9.5" {...stroke} />
+    </svg>
+  );
+}
+
+/** Washing machine: machines. */
+export function MachineIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <rect x="4.5" y="3.5" width="15" height="17" rx="2.5" {...stroke} />
+      <circle cx="12" cy="13" r="4" {...stroke} />
+      <path d="M7.5 7h2" {...stroke} />
+    </svg>
+  );
+}
+
+/** Curved arrow back: undo. */
+export function UndoIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M9 14 4.5 9.5 9 5M4.5 9.5H14a5.5 5.5 0 0 1 0 11h-3" {...stroke} />
+    </svg>
+  );
+}
