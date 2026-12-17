@@ -201,6 +201,18 @@ describe("OAuth accounts", () => {
     expect(calls.list).toBe(3);
   });
 
+  it("reads a machine two accounts share with the OAuth one", async () => {
+    const { calls } = samsung();
+
+    await adoptToken(TOKEN, SESSION_MACHINES, []);
+    await adoptToken(TOKEN, SESSION_MACHINES, [], { grant });
+    await pollOnce();
+
+    expect(calls.list).toBe(1);
+    expect(calls.other).toBe(0);
+    expect(pollerStatus().accounts.map((account) => account.machineCount)).toEqual([0, 1]);
+  });
+
   it("renews the access token before it runs out", async () => {
     samsung();
     const fetch = vi.mocked(globalThis.fetch);

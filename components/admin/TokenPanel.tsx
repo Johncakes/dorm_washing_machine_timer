@@ -86,7 +86,7 @@ export function TokenPanel({ poller, onChanged }: TokenPanelProps) {
 
       <ul className="accounts">
         {poller.accounts.map((account) => (
-          <AccountItem key={account.id} account={account} onChanged={onChanged} />
+          <AccountItem key={account.id} account={account} oauthAvailable={poller.oauthAvailable} onChanged={onChanged} />
         ))}
       </ul>
 
@@ -145,7 +145,14 @@ async function runAccountAction(accountId: number, change: AccountAction): Promi
   }
 }
 
-function AccountItem({ account, onChanged }: { account: AccountStatus; onChanged: () => void }) {
+interface AccountItemProps {
+  account: AccountStatus;
+  /** The server can connect accounts by Samsung sign-in, so a token account can switch to it. */
+  oauthAvailable: boolean;
+  onChanged: () => void;
+}
+
+function AccountItem({ account, oauthAvailable, onChanged }: AccountItemProps) {
   const now = useNow(30_000);
   const [feedback, setFeedback] = useState<Feedback>(null);
 
@@ -259,6 +266,11 @@ function AccountItem({ account, onChanged }: { account: AccountStatus; onChanged
       )}
 
       <div className="account-actions">
+        {!account.oauth && oauthAvailable && (
+          <a className="text-button" href={`${CONNECT_URL}?account=${account.id}`}>
+            Samsung 로그인으로 바꾸기
+          </a>
+        )}
         <button type="button" className="text-button" onClick={rename} disabled={busy}>
           이름 바꾸기
         </button>

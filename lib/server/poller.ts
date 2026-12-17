@@ -262,7 +262,10 @@ function plan(now: number): PollPlan {
   const waiting: DeviceEntry[] = [];
 
   for (const device of polledDevices(state.layout, null)) {
-    const reader = state.accounts.find((account) => ready(account, now) && lists(account, device.deviceId));
+    // A machine two accounts can see is read by the OAuth one: its reads come from events, not per-machine calls.
+    const reader =
+      state.accounts.find((account) => account.oauth && ready(account, now) && lists(account, device.deviceId)) ??
+      state.accounts.find((account) => ready(account, now) && lists(account, device.deviceId));
 
     if (reader) groups.set(reader, [...(groups.get(reader) ?? []), device]);
     else if (state.accounts.some((account) => account.token !== null && lists(account, device.deviceId))) waiting.push(device);
