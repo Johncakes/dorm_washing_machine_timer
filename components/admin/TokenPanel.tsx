@@ -6,7 +6,8 @@ import { useNow } from "@/hooks/useNow";
 import { adminApi } from "@/lib/laundry/api-client";
 import { tokenWarning } from "@/lib/laundry/format";
 import { unwrap } from "@/lib/laundry/queries";
-import { PencilIcon } from "@/components/icons";
+import { Modal } from "@/components/Modal";
+import { BackIcon, CloseIcon, PencilIcon } from "@/components/icons";
 import { MAX_ACCOUNTS, MAX_ACCOUNT_NAME_LENGTH } from "@/lib/laundry/schemas";
 import type { AccountStatus, PollerStatus, TokenRequest } from "@/lib/laundry/types";
 
@@ -84,7 +85,7 @@ interface TokenPanelProps {
 /**
  * The SmartThings accounts the server reads with: each one's state, how many
  * machines it reads, re-login (or a field for a new token), rename and remove;
- * then Samsung sign-in to add an account, with the old token form folded away. Token inputs are uncontrolled and cleared right
+ * then 계정 추가, which opens a choice of Samsung sign-in or a temporary token. Token inputs are uncontrolled and cleared right
  * after submit, so a token never lives in React state.
  */
 export function TokenPanel({ poller, onChanged }: TokenPanelProps) {
@@ -109,27 +110,8 @@ export function TokenPanel({ poller, onChanged }: TokenPanelProps) {
         </p>
       )}
 
-      {canAdd &&
-        (poller.oauthAvailable ? (
-          <p>
-            <a className="primary button-link" href={CONNECT_URL}>
-              Samsung 계정으로 연결
-            </a>
-          </p>
-        ) : (
-          <p className="panel-note">
-            Samsung 계정 연결은 이 서버에 SmartThings 앱 설정(LAUNDRY_ST_CLIENT_ID, LAUNDRY_ST_CLIENT_SECRET)이 있어야 해요.
-          </p>
-        ))}
-
       {canAdd ? (
-        <details className="token-add">
-          <summary>토큰으로 추가</summary>
-          <AddAccount nextNumber={poller.accounts.length + 1} onChanged={onChanged} />
-          <a className="text-link" href={TOKEN_PAGE} target="_blank" rel="noreferrer">
-            토큰 발급
-          </a>
-        </details>
+        <AddAccountButton nextNumber={poller.accounts.length + 1} oauthAvailable={poller.oauthAvailable} onChanged={onChanged} />
       ) : (
         <p className="panel-note">계정은 {MAX_ACCOUNTS}개까지 연결할 수 있어요.</p>
       )}
@@ -298,15 +280,12 @@ function AccountItem({ account, oauthAvailable, onChanged }: AccountItemProps) {
   );
 }
 
-function AddAccount({ nextNumber, onChanged }: { nextNumber: number; onChanged: () => void }) {
+function AddAccount({ nextNumber, onAdded }: { nextNumber: number; onAdded: () => void }) {
   const [feedback, setFeedback] = useState<Feedback>(null);
 
   const add = useMutation({
     mutationFn: (request: TokenRequest) => unwrap(adminApi.connectToken(request)),
-    onSuccess: () => {
-      setFeedback({ message: "계정을 추가했어요", success: true });
-      onChanged();
-    },
+    onSuccess: onAdded,
     onError: (error) => setFeedback({ message: error.message, success: false }),
   });
 
@@ -328,7 +307,6 @@ function AddAccount({ nextNumber, onChanged }: { nextNumber: number; onChanged: 
 
   return (
     <form className="add-account" onSubmit={handleSubmit}>
-      <h3>계정 추가</h3>
       <label className="visually-hidden" htmlFor="new-account-name">
         계정 이름
       </label>
@@ -363,5 +341,80 @@ function AddAccount({ nextNumber, onChanged }: { nextNumber: number; onChanged: 
         {feedback?.message}
       </p>
     </form>
+  );
+}
+
+interface AddAccountButtonProps {
+  nextNumber: number;
+  oauthAvailable: boolean;
+  onChanged: () => void;
+}
+
+/**
+ * 계정 추가: a pop-up that offers Samsung sign-in (the main way) or a
+ * temporary personal access token, which then shows the token form.
+ */
+function AddAccountButton({ nextNumber, oauthAvailable, onChanged }: AddAccountButtonProps) {
+  const [open, setOpen] = useState(false);
+  const [step, setStep] = useState<"choose" | "token">("choose");
+
+  const close = () => {
+    setOpen(false);
+    setStep("choose");
+  };
+
+  return (
+    <>
+      <button type="button" className="primary" onClick={() => setOpen(true)}>
+        계정 추가
+      </button>
+
+      <Modal open={open} onClose={close} id="add-account" labelledBy="add-account-title">
+        <div className="dialog-head">
+          {step === "token" && (
+            <button type="button" className="icon-button" aria-label="뒤로" onClick={() => setStep("choose")}>
+              <BackIcon />
+            </button>
+          )}
+          <h2 id="add-account-title">{step === "token" ? "임시 토큰 연결" : "계정 추가"}</h2>
+          <button type="button" className="icon-button" aria-label="닫기" onClick={close}>
+            <CloseIcon />
+          </button>
+        </div>
+
+        {step === "choose" ? (
+          <div className="add-choices">
+            {oauthAvailable ? (
+              <a className="add-choice" href={CONNECT_URL}>
+                <strong>삼성 계정 연결</strong>
+                <span>Samsung 계정으로 로그인해요. 연결이 저절로 유지돼요.</span>
+              </a>
+            ) : (
+              <div className="add-choice" aria-disabled="true">
+                <strong>삼성 계정 연결</strong>
+                <span>이 서버에 SmartThings 앱 설정(LAUNDRY_ST_CLIENT_ID, LAUNDRY_ST_CLIENT_SECRET)이 없어요.</span>
+              </div>
+            )}
+            <button type="button" className="add-choice" onClick={() => setStep("token")}>
+              <strong>임시 토큰 연결</strong>
+              <span>SmartThings 개인 토큰을 붙여 넣어요. 24시간 뒤 만료돼요.</span>
+            </button>
+          </div>
+        ) : (
+          <>
+            <AddAccount
+              nextNumber={nextNumber}
+              onAdded={() => {
+                onChanged();
+                close();
+              }}
+            />
+            <a className="text-link" href={TOKEN_PAGE} target="_blank" rel="noreferrer">
+              토큰 발급
+            </a>
+          </>
+        )}
+      </Modal>
+    </>
   );
 }

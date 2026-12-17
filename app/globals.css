@@ -1015,18 +1015,51 @@ svg {
   text-decoration: none;
 }
 
-.token-add {
-  margin-top: 12px;
-  font-size: 13px;
+/* 계정 추가 pop-up: two choices, then the token form. */
+dialog#add-account {
+  width: min(400px, calc(100vw - 32px));
 }
 
-.token-add summary {
-  cursor: pointer;
+#add-account .dialog-head h2 {
+  flex: 1;
+}
+
+.add-choices {
+  display: grid;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.add-choice {
+  display: grid;
+  gap: 4px;
+  padding: 14px 16px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+}
+
+.add-choice strong {
+  font-size: 15px;
+}
+
+.add-choice span {
+  font-size: 13px;
   color: var(--muted);
 }
 
-.token-add[open] summary {
-  margin-bottom: 8px;
+.add-choice[aria-disabled="true"] {
+  opacity: 0.55;
+}
+
+#add-account .add-account {
+  margin-top: 16px;
+  padding: 0;
+  background: none;
 }
 
 .account .notice {
@@ -1039,7 +1072,7 @@ svg {
 }
 
 .add-account input {
-  background: var(--surface);
+  background: var(--bg);
 }
 
 .account-actions {
