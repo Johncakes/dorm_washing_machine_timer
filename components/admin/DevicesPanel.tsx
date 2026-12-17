@@ -5,6 +5,8 @@ import { useEffect, useState } from "react";
 import { adminApi } from "@/lib/laundry/api-client";
 import { KIND_LABELS } from "@/lib/laundry/format";
 import { AREAS, type AreaName, MAX_SLOTS_PER_ROW, ROW_KINDS, linkDevice, numberByPosition, rowSlots } from "@/lib/laundry/machines";
+import { PlusIcon, UndoIcon, WrenchIcon } from "@/components/icons";
+import { DeleteButton } from "./DeleteButton";
 import { adminDevicesQuery, isNotAdmin, queryKeys, unwrap } from "@/lib/laundry/queries";
 import type { AdminDevicesResponse, AdminSlot, ListedMachine, MachineKind } from "@/lib/laundry/types";
 
@@ -121,10 +123,10 @@ export function DevicesPanel({ onSaved, onSignedOut }: DevicesPanelProps) {
   return (
     <section className="panel" aria-labelledby="devices-title">
       <div className="panel-head">
-        <h2 id="devices-title">기기 관리</h2>
+        <h2 id="devices-title">기기</h2>
       </div>
 
-      {smartThings.length === 0 && <p className="panel-note">SmartThings 토큰을 연결하면 기기를 연결할 수 있어요.</p>}
+      {smartThings.length === 0 && <p className="panel-note">SmartThings 계정을 먼저 추가해 주세요</p>}
 
       {AREAS.map((area) => (
         <section key={area.name} className="device-area" aria-labelledby={`devices-${area.name}`}>
@@ -139,7 +141,21 @@ export function DevicesPanel({ onSaved, onSignedOut }: DevicesPanelProps) {
 
               return (
                 <div key={kind} className="device-kind">
-                  <h4 className="device-kind-title">{KIND_LABELS[kind]}</h4>
+                  <div className="device-kind-head">
+                    <h4 className="device-kind-title">
+                      {KIND_LABELS[kind]} <span>{row.length}</span>
+                    </h4>
+                    <button
+                      type="button"
+                      className="icon-button small"
+                      disabled={row.length >= MAX_SLOTS_PER_ROW}
+                      onClick={() => add(area.name, kind)}
+                      aria-label={`${area.name} ${KIND_LABELS[kind]} 추가`}
+                      title={`${KIND_LABELS[kind]} 추가`}
+                    >
+                      <PlusIcon />
+                    </button>
+                  </div>
                   <ul className="device-edit-list">
                     {row.map((slot) => (
                       <DeviceRow
@@ -153,14 +169,6 @@ export function DevicesPanel({ onSaved, onSignedOut }: DevicesPanelProps) {
                       />
                     ))}
                   </ul>
-                  <button
-                    type="button"
-                    className="device-add"
-                    disabled={row.length >= MAX_SLOTS_PER_ROW}
-                    onClick={() => add(area.name, kind)}
-                  >
-                    + {KIND_LABELS[kind]} 추가
-                  </button>
                 </div>
               );
             })}
@@ -168,17 +176,23 @@ export function DevicesPanel({ onSaved, onSignedOut }: DevicesPanelProps) {
         </section>
       ))}
 
-      <div className="device-actions">
-        <p className={`feedback${shown?.success ? " success" : ""}`} role="status" aria-live="polite">
-          {shown?.message ?? (dirty ? "저장하지 않은 변경이 있어요" : "")}
-        </p>
-        <button type="button" className="text-button" disabled={!dirty || busy} onClick={revert}>
-          되돌리기
-        </button>
-        <button type="button" className="primary" disabled={!dirty || busy} onClick={() => save.mutate(draft)}>
-          {busy ? "저장 중…" : "저장"}
-        </button>
-      </div>
+      {(dirty || shown) && (
+        <div className="device-actions">
+          <p className={`feedback${shown?.success ? " success" : ""}`} role="status" aria-live="polite">
+            {shown?.message ?? "저장 안 됨"}
+          </p>
+          {dirty && (
+            <>
+              <button type="button" className="icon-button" disabled={busy} onClick={revert} aria-label="되돌리기" title="되돌리기">
+                <UndoIcon />
+              </button>
+              <button type="button" className="primary" disabled={busy} onClick={() => save.mutate(draft)}>
+                {busy ? "저장 중…" : "저장"}
+              </button>
+            </>
+          )}
+        </div>
+      )}
     </section>
   );
 }
@@ -238,19 +252,18 @@ function DeviceRow({ slot, smartThings, draft, onLink, onMaintenance, onRemove }
         })}
       </select>
 
-      <label className="device-toggle">
-        <input type="checkbox" checked={slot.maintenance} onChange={(event) => onMaintenance(event.target.checked)} />
-        점검 중
-      </label>
-
       <button
         type="button"
-        className="device-remove"
-        aria-label={`${slot.area} ${KIND_LABELS[slot.kind]} ${slot.name} 삭제`}
-        onClick={onRemove}
+        className="icon-button device-maintenance"
+        aria-pressed={slot.maintenance}
+        aria-label={`${slot.area} ${KIND_LABELS[slot.kind]} ${slot.name} 점검 중`}
+        title="점검 중"
+        onClick={() => onMaintenance(!slot.maintenance)}
       >
-        삭제
+        <WrenchIcon />
       </button>
+
+      <DeleteButton label={`${slot.area} ${KIND_LABELS[slot.kind]} ${slot.name}`} onConfirm={onRemove} />
     </li>
   );
 }

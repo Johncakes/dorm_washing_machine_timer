@@ -833,7 +833,12 @@ svg {
   width: 100%;
   max-width: 920px;
   margin: 0 auto;
-  padding: 16px 20px 32px;
+  padding: 16px 20px calc(64px + env(safe-area-inset-bottom));
+}
+
+/* The page scrolls inside .admin, so its sections must keep their full height. */
+.admin > * {
+  flex-shrink: 0;
 }
 
 .text-link {
@@ -842,32 +847,10 @@ svg {
   color: var(--muted);
 }
 
-/* Back to the dashboard, on the left above the first panel. */
-.back-link {
-  align-self: flex-start;
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  margin: 0 0 -4px -4px;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--sub);
-  text-decoration: none;
-}
-
-.back-link svg {
-  width: 18px;
-  height: 18px;
-}
-
-.back-link:hover {
-  color: var(--ink);
-}
-
-.panel {
-  padding: 20px;
-  border-radius: 20px;
-  background: var(--surface);
+/* Admin sections sit on the page, a divider between each. */
+.panel + .panel {
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
 }
 
 .panel h2 {
@@ -880,11 +863,11 @@ svg {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 16px;
+  margin-bottom: 12px;
 }
 
 .panel-head .status {
-  background: var(--bg);
+  background: var(--surface);
 }
 
 .panel-note {
@@ -924,7 +907,7 @@ svg {
   padding: 12px 14px;
   border: 0;
   border-radius: 12px;
-  background: var(--bg);
+  background: var(--surface);
 }
 
 .facts {
@@ -945,24 +928,24 @@ svg {
   font-variant-numeric: tabular-nums;
 }
 
-/* SmartThings accounts in the admin page, one card each. */
+/* SmartThings accounts in the admin page: one card each. */
 .accounts {
   display: grid;
   gap: 12px;
-  margin: 0 0 16px;
+  margin: 12px 0 16px;
   padding: 0;
   list-style: none;
 }
 
-.account,
-.add-account {
+.account {
   padding: 16px;
   border-radius: 16px;
-  background: var(--bg);
+  background: var(--surface);
 }
 
 .account h3,
 .add-account h3 {
+  margin: 0;
   font-size: 15px;
   font-weight: 700;
 }
@@ -970,48 +953,116 @@ svg {
 .account-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 12px;
+  gap: 6px;
+}
+
+.account-head > svg {
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+}
+
+.account-head .status-dot {
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+}
+
+.status-dot[data-state="live"] {
+  background: var(--green);
+}
+
+.account-tools {
+  display: flex;
+  gap: 2px;
+  margin-left: auto;
+}
+
+.account-meta {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 4px 0 0 14px;
+  font-size: 13px;
+  color: var(--sub);
+}
+
+.account-meta svg {
+  width: 15px;
+  height: 15px;
+}
+
+.account-state {
+  margin-left: 6px;
+  color: var(--muted);
+}
+
+.account .notice,
+.account .connect-form,
+.account .text-link {
+  margin-top: 10px;
+}
+
+.account .text-link {
+  display: inline-block;
+}
+
+/* 계정 추가 pop-up: two choices, then the token form. */
+dialog#add-account {
+  width: min(400px, calc(100vw - 32px));
+}
+
+.add-choices {
+  display: grid;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.add-choice {
+  display: grid;
+  gap: 4px;
+  padding: 14px 16px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+}
+
+.add-choice strong {
+  font-size: 15px;
+}
+
+.add-choice span {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.add-choice[aria-disabled="true"] {
+  opacity: 0.55;
+}
+
+.add-account .connect-form {
+  margin-top: 6px;
 }
 
 .account .notice {
-  margin-bottom: 12px;
   text-align: left;
 }
 
-.account .connect-form input,
+.account .connect-form input {
+  background: var(--bg);
+}
+
 .add-account input {
-  background: var(--surface);
-}
-
-.account-actions {
-  display: flex;
-  gap: 16px;
-  margin-top: 10px;
-  font-size: 13px;
-}
-
-.add-account {
-  display: grid;
-  gap: 8px;
-  margin-bottom: 12px;
-}
-
-.add-account > input {
-  padding: 12px 14px;
-  border: 0;
-  border-radius: 12px;
+  background: var(--bg);
 }
 
 .panel .feedback:empty {
   min-height: 0;
   margin: 6px 0;
-}
-
-.sign-out {
-  align-self: center;
-  font-size: 13px;
 }
 
 .empty {
@@ -1028,7 +1079,7 @@ svg {
 
 @media (max-width: 640px) {
   .admin {
-    padding: 14px 16px 28px;
+    padding: 14px 16px calc(64px + env(safe-area-inset-bottom));
   }
 }
 
@@ -1067,8 +1118,26 @@ svg {
   }
 }
 
+.device-kind-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.device-kind-title span {
+  margin-left: 2px;
+  font-weight: 500;
+  color: var(--faint);
+}
+
+.device-maintenance[aria-pressed="true"] {
+  background: var(--bg);
+  color: var(--ink);
+}
+
 .device-kind-title {
-  margin: 0 0 6px;
+  margin: 0;
   font-size: 13px;
   font-weight: 700;
   color: var(--muted);
@@ -1086,11 +1155,12 @@ svg {
 .device-edit {
   display: grid;
   grid-template-columns: 28px minmax(0, 1fr) auto auto;
+  min-height: 44px;
   align-items: center;
   gap: 8px;
   padding: 6px 8px;
   border-radius: 10px;
-  background: var(--bg);
+  background: var(--surface);
   font-size: 14px;
 }
 
@@ -1109,50 +1179,29 @@ svg {
   padding: 7px 8px;
   border: 0;
   border-radius: 8px;
-  background: var(--surface);
+  background: var(--bg);
   color: var(--ink);
   font: inherit;
 }
 
-.device-toggle {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--sub);
-  white-space: nowrap;
-}
-
-.device-remove,
-.device-add {
-  padding: 6px 8px;
-  border: 0;
-  border-radius: 8px;
-  background: none;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.device-remove:hover {
-  color: var(--red);
-}
-
-.device-add:hover:not(:disabled) {
-  color: var(--blue);
-}
-
-.device-add:disabled {
-  opacity: 0.5;
-}
-
+/* Shows once something changed: pinned to the bottom while scrolling. */
 .device-actions {
+  position: sticky;
+  bottom: 12px;
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 16px;
+  gap: 8px;
   margin-top: 20px;
+  padding: 8px 8px 8px 16px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: 0 6px 24px rgb(0 0 0 / 12%);
+}
+
+.device-actions .primary {
+  padding: 10px 18px;
 }
 
 .device-actions .feedback {
@@ -1171,11 +1220,7 @@ svg {
 
 @media (max-width: 480px) {
   .device-edit {
-    grid-template-columns: 28px minmax(0, 1fr) auto;
-  }
-
-  .device-toggle {
-    grid-column: 2;
+    gap: 4px;
   }
 }
 
@@ -1227,6 +1272,52 @@ dialog::backdrop {
 .icon-button svg {
   width: 20px;
   height: 20px;
+}
+
+a.icon-button {
+  text-decoration: none;
+}
+
+.icon-button:hover:not(:disabled) {
+  background: var(--bg);
+  color: var(--ink);
+}
+
+.icon-button:disabled {
+  opacity: 0.4;
+}
+
+.icon-button.danger:hover:not(:disabled) {
+  color: var(--red);
+}
+
+/* A bin that was tapped once: the second tap deletes. */
+.delete-confirm {
+  height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--red);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.icon-button.small {
+  width: 28px;
+  height: 28px;
+}
+
+.icon-button.small svg {
+  width: 16px;
+  height: 16px;
+}
+
+.icon-button.filled,
+.icon-button.filled:hover:not(:disabled) {
+  background: var(--blue-fill);
+  color: #ffffff;
 }
 
 /* ---- Settings pop-up --------------------------------------------------- */
@@ -1739,4 +1830,8 @@ dialog#install-guide {
 .button-link {
   display: inline-block;
   text-decoration: none;
+}
+
+.account .feedback:empty {
+  display: none;
 }
