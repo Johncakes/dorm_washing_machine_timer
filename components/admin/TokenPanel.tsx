@@ -1,13 +1,13 @@
 "use client";
 
 import { useMutation } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNow } from "@/hooks/useNow";
 import { adminApi } from "@/lib/laundry/api-client";
 import { tokenWarning } from "@/lib/laundry/format";
 import { unwrap } from "@/lib/laundry/queries";
 import { Modal } from "@/components/Modal";
-import { BackIcon, CloseIcon, PencilIcon } from "@/components/icons";
+import { CloseIcon, PencilIcon } from "@/components/icons";
 import { MAX_ACCOUNTS, MAX_ACCOUNT_NAME_LENGTH } from "@/lib/laundry/schemas";
 import type { AccountStatus, PollerStatus, TokenRequest } from "@/lib/laundry/types";
 
@@ -91,6 +91,8 @@ interface TokenPanelProps {
 export function TokenPanel({ poller, onChanged }: TokenPanelProps) {
   const canAdd = poller.accounts.length < MAX_ACCOUNTS;
   const signIn = useSignInResult();
+  // A new token account being filled in, as the last row of the list.
+  const [drafting, setDrafting] = useState(false);
 
   return (
     <section className="panel" aria-labelledby="token-title">
@@ -102,6 +104,16 @@ export function TokenPanel({ poller, onChanged }: TokenPanelProps) {
         {poller.accounts.map((account) => (
           <AccountItem key={account.id} account={account} oauthAvailable={poller.oauthAvailable} onChanged={onChanged} />
         ))}
+        {drafting && (
+          <AddAccount
+            nextNumber={poller.accounts.length + 1}
+            onAdded={() => {
+              setDrafting(false);
+              onChanged();
+            }}
+            onCancel={() => setDrafting(false)}
+          />
+        )}
       </ul>
 
       {signIn && (
@@ -111,7 +123,7 @@ export function TokenPanel({ poller, onChanged }: TokenPanelProps) {
       )}
 
       {canAdd ? (
-        <AddAccountButton nextNumber={poller.accounts.length + 1} oauthAvailable={poller.oauthAvailable} onChanged={onChanged} />
+        !drafting && <AddAccountButton oauthAvailable={poller.oauthAvailable} onPickToken={() => setDrafting(true)} />
       ) : (
         <p className="panel-note">계정은 {MAX_ACCOUNTS}개까지 연결할 수 있어요.</p>
       )}
@@ -280,8 +292,18 @@ function AccountItem({ account, oauthAvailable, onChanged }: AccountItemProps) {
   );
 }
 
-function AddAccount({ nextNumber, onAdded }: { nextNumber: number; onAdded: () => void }) {
+interface AddAccountProps {
+  nextNumber: number;
+  onAdded: () => void;
+  onCancel: () => void;
+}
+
+/** A new token account as a row of the list: its name, then the token. */
+function AddAccount({ nextNumber, onAdded, onCancel }: AddAccountProps) {
   const [feedback, setFeedback] = useState<Feedback>(null);
+  const tokenInput = useRef<HTMLInputElement>(null);
+
+  useEffect(() => tokenInput.current?.focus(), []);
 
   const add = useMutation({
     mutationFn: (request: TokenRequest) => unwrap(adminApi.connectToken(request)),
@@ -306,62 +328,71 @@ function AddAccount({ nextNumber, onAdded }: { nextNumber: number; onAdded: () =
   };
 
   return (
-    <form className="add-account" onSubmit={handleSubmit}>
-      <label className="visually-hidden" htmlFor="new-account-name">
-        계정 이름
-      </label>
-      <input
-        id="new-account-name"
-        name="name"
-        type="text"
-        autoComplete="off"
-        maxLength={MAX_ACCOUNT_NAME_LENGTH}
-        placeholder={`이름 (비우면 계정 ${nextNumber})`}
-      />
-      <div className="connect-form">
-        <label className="visually-hidden" htmlFor="new-account-token">
-          새 계정의 SmartThings 토큰
-        </label>
-        <input
-          id="new-account-token"
-          name="token"
-          type="password"
-          required
-          autoComplete="off"
-          spellCheck={false}
-          autoCapitalize="none"
-          maxLength={2048}
-          placeholder="토큰"
-        />
-        <button className="primary" type="submit" disabled={busy}>
-          {busy ? "확인 중…" : "연결"}
-        </button>
-      </div>
-      <p className={`feedback${feedback?.success ? " success" : ""}`} role="status" aria-live="polite">
-        {feedback?.message}
-      </p>
-    </form>
+    <li className="account">
+      <form className="add-account" onSubmit={handleSubmit}>
+        <div className="account-head">
+          <label className="visually-hidden" htmlFor="new-account-name">
+            계정 이름
+          </label>
+          <input
+            id="new-account-name"
+            className="account-name-input"
+            name="name"
+            type="text"
+            autoComplete="off"
+            maxLength={MAX_ACCOUNT_NAME_LENGTH}
+            placeholder={`계정 ${nextNumber}`}
+          />
+          <span className="status" data-state="offline">
+            <span className="status-dot" aria-hidden="true" />
+            임시 토큰
+          </span>
+        </div>
+        <div className="connect-form">
+          <label className="visually-hidden" htmlFor="new-account-token">
+            새 계정의 SmartThings 토큰
+          </label>
+          <input
+            ref={tokenInput}
+            id="new-account-token"
+            name="token"
+            type="password"
+            required
+            autoComplete="off"
+            spellCheck={false}
+            autoCapitalize="none"
+            maxLength={2048}
+            placeholder="토큰"
+          />
+          <button className="primary" type="submit" disabled={busy}>
+            {busy ? "확인 중…" : "연결"}
+          </button>
+        </div>
+        <div className="account-actions">
+          <a className="text-button" href={TOKEN_PAGE} target="_blank" rel="noreferrer">
+            토큰 발급
+          </a>
+          <button type="button" className="text-button" onClick={onCancel} disabled={busy}>
+            취소
+          </button>
+        </div>
+        <p className={`feedback${feedback?.success ? " success" : ""}`} role="status" aria-live="polite">
+          {feedback?.message}
+        </p>
+      </form>
+    </li>
   );
 }
 
 interface AddAccountButtonProps {
-  nextNumber: number;
   oauthAvailable: boolean;
-  onChanged: () => void;
+  /** 임시 토큰 연결 was picked: add a token row to the list. */
+  onPickToken: () => void;
 }
 
-/**
- * 계정 추가: a pop-up that offers Samsung sign-in (the main way) or a
- * temporary personal access token, which then shows the token form.
- */
-function AddAccountButton({ nextNumber, oauthAvailable, onChanged }: AddAccountButtonProps) {
+/** 계정 추가: a pop-up that offers Samsung sign-in (the main way) or a temporary token. */
+function AddAccountButton({ oauthAvailable, onPickToken }: AddAccountButtonProps) {
   const [open, setOpen] = useState(false);
-  const [step, setStep] = useState<"choose" | "token">("choose");
-
-  const close = () => {
-    setOpen(false);
-    setStep("choose");
-  };
 
   return (
     <>
@@ -369,51 +400,38 @@ function AddAccountButton({ nextNumber, oauthAvailable, onChanged }: AddAccountB
         계정 추가
       </button>
 
-      <Modal open={open} onClose={close} id="add-account" labelledBy="add-account-title">
+      <Modal open={open} onClose={() => setOpen(false)} id="add-account" labelledBy="add-account-title">
         <div className="dialog-head">
-          {step === "token" && (
-            <button type="button" className="icon-button" aria-label="뒤로" onClick={() => setStep("choose")}>
-              <BackIcon />
-            </button>
-          )}
-          <h2 id="add-account-title">{step === "token" ? "임시 토큰 연결" : "계정 추가"}</h2>
-          <button type="button" className="icon-button" aria-label="닫기" onClick={close}>
+          <h2 id="add-account-title">계정 추가</h2>
+          <button type="button" className="icon-button" aria-label="닫기" onClick={() => setOpen(false)}>
             <CloseIcon />
           </button>
         </div>
 
-        {step === "choose" ? (
-          <div className="add-choices">
-            {oauthAvailable ? (
-              <a className="add-choice" href={CONNECT_URL}>
-                <strong>삼성 계정 연결</strong>
-                <span>기본 설정</span>
-              </a>
-            ) : (
-              <div className="add-choice" aria-disabled="true">
-                <strong>삼성 계정 연결</strong>
-                <span>SmartThings 콘솔 페이지에서 앱 등록해주세요.</span>
-              </div>
-            )}
-            <button type="button" className="add-choice" onClick={() => setStep("token")}>
-              <strong>임시 토큰 연결</strong>
-              <span>24시간 임시용</span>
-            </button>
-          </div>
-        ) : (
-          <>
-            <AddAccount
-              nextNumber={nextNumber}
-              onAdded={() => {
-                onChanged();
-                close();
-              }}
-            />
-            <a className="text-link" href={TOKEN_PAGE} target="_blank" rel="noreferrer">
-              토큰 발급
+        <div className="add-choices">
+          {oauthAvailable ? (
+            <a className="add-choice" href={CONNECT_URL}>
+              <strong>삼성 계정 연결</strong>
+              <span>기본 설정</span>
             </a>
-          </>
-        )}
+          ) : (
+            <div className="add-choice" aria-disabled="true">
+              <strong>삼성 계정 연결</strong>
+              <span>SmartThings 콘솔 페이지에서 앱 등록해주세요.</span>
+            </div>
+          )}
+          <button
+            type="button"
+            className="add-choice"
+            onClick={() => {
+              setOpen(false);
+              onPickToken();
+            }}
+          >
+            <strong>임시 토큰 연결</strong>
+            <span>24시간 임시용</span>
+          </button>
+        </div>
       </Modal>
     </>
   );

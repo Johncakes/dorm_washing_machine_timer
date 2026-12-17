@@ -963,12 +963,6 @@ svg {
   padding-top: 4px;
 }
 
-.add-account {
-  padding: 16px;
-  border-radius: 16px;
-  background: var(--bg);
-}
-
 .account h3,
 .add-account h3 {
   font-size: 15px;
@@ -1020,10 +1014,6 @@ dialog#add-account {
   width: min(400px, calc(100vw - 32px));
 }
 
-#add-account .dialog-head h2 {
-  flex: 1;
-}
-
 .add-choices {
   display: grid;
   gap: 10px;
@@ -1056,10 +1046,18 @@ dialog#add-account {
   opacity: 0.55;
 }
 
-#add-account .add-account {
-  margin-top: 16px;
-  padding: 0;
-  background: none;
+.add-account .connect-form {
+  margin-top: 6px;
+}
+
+.account-name-input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 8px;
+  font-size: 15px;
+  font-weight: 700;
 }
 
 .account .notice {
@@ -1080,18 +1078,6 @@ dialog#add-account {
   gap: 16px;
   margin-top: 10px;
   font-size: 13px;
-}
-
-.add-account {
-  display: grid;
-  gap: 8px;
-  margin-bottom: 12px;
-}
-
-.add-account > input {
-  padding: 12px 14px;
-  border: 0;
-  border-radius: 12px;
 }
 
 .panel .feedback:empty {
