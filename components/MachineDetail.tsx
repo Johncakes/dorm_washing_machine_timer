@@ -2,25 +2,17 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { useAdminDevices } from "@/hooks/useAdmin";
+import { MachineAdmin } from "./admin/MachineAdmin";
 import { InstallGuide } from "./InstallGuide";
 import type { PushAlerts } from "@/hooks/usePushAlerts";
 import { track } from "@/lib/laundry/analytics";
 import { alertOffer, machineKey } from "@/lib/laundry/push";
 import { historyQuery } from "@/lib/laundry/queries";
-import {
-  KIND_LABELS,
-  MAINTENANCE_LABEL,
-  STATUS_LABELS,
-  clockTime,
-  doorLabel,
-  doorNote,
-  finishTime,
-  isTimed,
-  statusTone,
-} from "@/lib/laundry/format";
+import { KIND_LABELS, MAINTENANCE_LABEL, STATUS_LABELS, clockTime, finishTime, isTimed, statusTone } from "@/lib/laundry/format";
 import { OUTCOME_LABELS, changeText, dateTime, duration, minutesBetween, splitUses, timeOnly, usesByDay } from "@/lib/laundry/log-format";
 import type { Cycle, Machine, MachineKind } from "@/lib/laundry/types";
-import { BellIcon, CloseIcon } from "./icons";
+import { BellIcon, CloseIcon, PencilIcon } from "./icons";
 import { Modal } from "./Modal";
 
 interface MachineDetailProps {
@@ -29,6 +21,8 @@ interface MachineDetailProps {
   kind: MachineKind;
   /** This browser's "finished" notifications; null where they can't be set (machines under maintenance). */
   alerts: PushAlerts | null;
+  /** Signed in as admin: the title is the SmartThings name, and 편집 at the bottom opens the machine's settings. */
+  admin: boolean;
   onClose: () => void;
 }
 
@@ -36,7 +30,7 @@ interface MachineDetailProps {
  * A machine's details: how many minutes are left and when it ends, when the
  * current use started and what it has done so far, and the use before it.
  */
-export function MachineDetail({ machine, kind, alerts, onClose }: MachineDetailProps) {
+export function MachineDetail({ machine, kind, alerts, admin, onClose }: MachineDetailProps) {
   const open = machine !== null;
   const id = machine?.id ?? 0;
   const status = machine?.status ?? "unknown";
@@ -53,54 +47,77 @@ export function MachineDetail({ machine, kind, alerts, onClose }: MachineDetailP
   const uses = history.isSuccess ? splitUses(status, history.data.cycles) : { current: null, previous: [] };
   const tone = machine ? statusTone(machine) : null;
 
+  // The admin's 편집 view, for this machine only: opening another machine starts on its details.
+  const [editing, setEditing] = useState<string | null>(null);
+  const machineKey = `${kind}:${id}`;
+  const isEditing = admin && editing === machineKey;
+  const devices = useAdminDevices(admin);
+  const slot = admin ? devices.data?.slots.find((s) => s.kind === kind && s.id === id) : undefined;
+  const smartThingsName = slot ? (devices.data?.smartThings.find((m) => m.deviceId === slot.deviceId)?.label ?? null) : null;
+  const plainName = `${KIND_LABELS[kind]} ${machine?.name ?? id}`;
+
+  const close = () => {
+    setEditing(null);
+    onClose();
+  };
+
   return (
-    <Modal open={open} onClose={onClose} id="machine-detail" labelledBy="machine-detail-title">
+    <Modal open={open} onClose={close} id="machine-detail" labelledBy="machine-detail-title">
       {machine && (
         <div className="detail">
-          <div className="dialog-head">
-            <div className="detail-title">
-              <h2 id="machine-detail-title">
-                {KIND_LABELS[kind]} {machine.name ?? machine.id}
-              </h2>
-              <span className="detail-status" data-tone={machine.maintenance ? undefined : (tone ?? undefined)}>
-                {tone && !machine.maintenance && <span className="card-bubble" data-tone={tone} aria-hidden="true" />}
-                {machine.maintenance ? MAINTENANCE_LABEL : STATUS_LABELS[machine.status]}
-              </span>
-            </div>
-            <button type="button" className="icon-button" aria-label="닫기" onClick={onClose}>
-              <CloseIcon />
-            </button>
-          </div>
+          {isEditing ? (
+            <MachineAdmin kind={kind} id={id} fallbackName={plainName} onDeleted={close} onDone={() => setEditing(null)} />
+          ) : (
+            <>
+              <div className="dialog-head">
+                <div className="detail-title">
+                  <h2 id="machine-detail-title">{smartThingsName ?? plainName}</h2>
+                  <span className="detail-status" data-tone={machine.maintenance ? undefined : (tone ?? undefined)}>
+                    {tone && !machine.maintenance && <span className="card-bubble" data-tone={tone} aria-hidden="true" />}
+                    {machine.maintenance ? MAINTENANCE_LABEL : STATUS_LABELS[machine.status]}
+                  </span>
+                </div>
+                <button type="button" className="icon-button" aria-label="닫기" onClick={close}>
+                  <CloseIcon />
+                </button>
+              </div>
 
-          <ConnectionNote machine={machine} />
+              <ConnectionNote machine={machine} />
 
-          <DoorSection machine={machine} kind={kind} />
+              <NowSection machine={machine} kind={kind} current={uses.current} alerts={alerts} />
 
-          <NowSection machine={machine} kind={kind} current={uses.current} alerts={alerts} />
+              {history.isPending && <p className="detail-note">기록을 불러오는 중…</p>}
+              {history.isError && <p className="detail-note">기록을 불러오지 못했어요.</p>}
 
-          {history.isPending && <p className="detail-note">기록을 불러오는 중…</p>}
-          {history.isError && <p className="detail-note">기록을 불러오지 못했어요.</p>}
-
-          {history.isSuccess && (
-            <section className="detail-section" aria-labelledby="detail-previous">
-              <h3 id="detail-previous">이전 사용</h3>
-              {uses.previous.length > 0 ? (
-                usesByDay(uses.previous.slice(0, PREVIOUS_LIMIT)).map(({ day, cycles }) => (
-                  <section key={day} className="detail-day">
-                    <h4 className="detail-day-title">{day}</h4>
-                    <ul className="detail-uses">
-                      {cycles.map((cycle) => (
-                        <li key={cycle.startedAt}>
-                          <PreviousUse cycle={cycle} />
-                        </li>
-                      ))}
-                    </ul>
-                  </section>
-                ))
-              ) : (
-                <p className="detail-note">최근 30일 동안 기록이 없어요.</p>
+              {history.isSuccess && (
+                <section className="detail-section" aria-labelledby="detail-previous">
+                  <h3 id="detail-previous">이전 사용</h3>
+                  {uses.previous.length > 0 ? (
+                    usesByDay(uses.previous.slice(0, PREVIOUS_LIMIT)).map(({ day, cycles }) => (
+                      <section key={day} className="detail-day">
+                        <h4 className="detail-day-title">{day}</h4>
+                        <ul className="detail-uses">
+                          {cycles.map((cycle) => (
+                            <li key={cycle.startedAt}>
+                              <PreviousUse cycle={cycle} />
+                            </li>
+                          ))}
+                        </ul>
+                      </section>
+                    ))
+                  ) : (
+                    <p className="detail-note">최근 30일 동안 기록이 없어요.</p>
+                  )}
+                </section>
               )}
-            </section>
+
+              {admin && (
+                <button type="button" className="detail-edit with-icon" onClick={() => setEditing(machineKey)}>
+                  <PencilIcon />
+                  편집
+                </button>
+              )}
+            </>
           )}
         </div>
       )}
@@ -126,32 +143,6 @@ function ConnectionNote({ machine }: ConnectionNoteProps) {
     );
 
   return null;
-}
-
-interface DoorSectionProps {
-  machine: Machine;
-  kind: MachineKind;
-}
-
-/** The door sensor's reading and, for a stopped machine, whether laundry is probably still inside. */
-function DoorSection({ machine, kind }: DoorSectionProps) {
-  const door = doorLabel(machine);
-
-  if (!door) return null;
-
-  const note = doorNote(machine, kind);
-
-  return (
-    <>
-      <dl className="facts">
-        <div>
-          <dt>문</dt>
-          <dd>{door}</dd>
-        </div>
-      </dl>
-      {note && <p className="detail-note">{note}</p>}
-    </>
-  );
 }
 
 interface NowSectionProps {

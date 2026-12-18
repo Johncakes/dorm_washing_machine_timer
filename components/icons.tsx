@@ -183,3 +183,30 @@ export function UndoIcon() {
     </svg>
   );
 }
+
+/** Arrows left and right: change the order. */
+export function ArrangeIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M8 7 4 11l4 4M4 11h9M16 9l4 4-4 4M20 13h-9" {...stroke} />
+    </svg>
+  );
+}
+
+/** Tick: done. */
+export function CheckIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="m5 12.5 4.5 4.5L19 7.5" {...stroke} />
+    </svg>
+  );
+}
+
+/** Chevron pointing down: a list that opens below. */
+export function ChevronIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="m7 10 5 5 5-5" {...stroke} />
+    </svg>
+  );
+}

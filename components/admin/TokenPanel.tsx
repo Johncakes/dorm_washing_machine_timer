@@ -7,7 +7,7 @@ import { adminApi } from "@/lib/laundry/api-client";
 import { tokenWarning } from "@/lib/laundry/format";
 import { unwrap } from "@/lib/laundry/queries";
 import { Modal } from "@/components/Modal";
-import { CloseIcon, KeyIcon, MachineIcon, PencilIcon, PlusIcon, RefreshIcon } from "@/components/icons";
+import { CloseIcon, KeyIcon, MachineIcon, PencilIcon, PlusIcon } from "@/components/icons";
 import { DeleteButton } from "./DeleteButton";
 import { MAX_ACCOUNTS, MAX_ACCOUNT_NAME_LENGTH } from "@/lib/laundry/schemas";
 import type { AccountStatus, PollerStatus, TokenRequest } from "@/lib/laundry/types";
@@ -20,9 +20,20 @@ const STATE_LABELS: Record<AccountStatus["state"], string> = {
   paused: "잠시 대기",
 };
 
-const CONNECT_URL = "/api/smartthings/connect";
+/** Samsung sign-in: renews `account` when given, otherwise adds one. From the dashboard it comes back to the dashboard. */
+function connectUrl(from: "board" | undefined, account?: number): string {
+  const params = new URLSearchParams();
 
-/** What came back from signing in to Samsung (`/admin?smartthings=…`), as the message to show. */
+  if (account !== undefined) params.set("account", String(account));
+
+  if (from) params.set("from", from);
+
+  const query = params.toString();
+
+  return `/api/smartthings/connect${query ? `?${query}` : ""}`;
+}
+
+/** What came back from signing in to Samsung (`?smartthings=…`), as the message to show. */
 const SIGN_IN_RESULTS = {
   connected: { message: "Samsung 계정을 연결했어요", success: true },
   denied: { message: "Samsung에서 연결을 허용하지 않았어요", success: false },
@@ -81,6 +92,8 @@ type Feedback = { message: string; success: boolean } | null;
 interface TokenPanelProps {
   poller: PollerStatus;
   onChanged: () => void;
+  /** Shown in the dashboard's pop-up, which has its own title: Samsung sign-in comes back to the dashboard. */
+  embedded?: boolean;
 }
 
 /**
@@ -89,24 +102,26 @@ interface TokenPanelProps {
  * then 계정 추가, which opens a choice of Samsung sign-in or a temporary token. Token inputs are uncontrolled and cleared right
  * after submit, so a token never lives in React state.
  */
-export function TokenPanel({ poller, onChanged }: TokenPanelProps) {
+export function TokenPanel({ poller, onChanged, embedded = false }: TokenPanelProps) {
   // A new token account being filled in, as the last row of the list.
   const [drafting, setDrafting] = useState(false);
   const canAdd = poller.accounts.length + (drafting ? 1 : 0) < MAX_ACCOUNTS;
   const signIn = useSignInResult();
+  const from = embedded ? "board" : undefined;
 
   return (
-    <section className="panel" aria-labelledby="token-title">
-      <div className="panel-head">
-        <h2 id="token-title">SmartThings</h2>
-        <AddAccountButton disabled={!canAdd} oauthAvailable={poller.oauthAvailable} onPickToken={() => setDrafting(true)} />
-      </div>
+    <section className="panel" aria-labelledby={embedded ? undefined : "token-title"}>
+      {!embedded && (
+        <div className="panel-head">
+          <h2 id="token-title">SmartThings</h2>
+        </div>
+      )}
 
       {poller.accounts.length === 0 && !drafting && <p className="panel-note">연결된 계정이 없어요</p>}
 
       <ul className="accounts">
         {poller.accounts.map((account) => (
-          <AccountItem key={account.id} account={account} oauthAvailable={poller.oauthAvailable} onChanged={onChanged} />
+          <AccountItem key={account.id} account={account} oauthAvailable={poller.oauthAvailable} from={from} onChanged={onChanged} />
         ))}
         {drafting && (
           <AddAccount
@@ -119,6 +134,8 @@ export function TokenPanel({ poller, onChanged }: TokenPanelProps) {
           />
         )}
       </ul>
+
+      <AddAccountButton disabled={!canAdd} oauthAvailable={poller.oauthAvailable} from={from} onPickToken={() => setDrafting(true)} />
 
       {signIn && (
         <p className={`feedback${signIn.success ? " success" : ""}`} role="status">
@@ -166,13 +183,13 @@ interface AccountItemProps {
   account: AccountStatus;
   /** The server can connect accounts by Samsung sign-in, so a token account can switch to it. */
   oauthAvailable: boolean;
+  from: "board" | undefined;
   onChanged: () => void;
 }
 
-function AccountItem({ account, oauthAvailable, onChanged }: AccountItemProps) {
+function AccountItem({ account, oauthAvailable, from, onChanged }: AccountItemProps) {
   const now = useNow(30_000);
   const [feedback, setFeedback] = useState<Feedback>(null);
-  const [tokenOpen, setTokenOpen] = useState(false);
 
   const warning =
     account.state === "expired"
@@ -218,7 +235,6 @@ function AccountItem({ account, oauthAvailable, onChanged }: AccountItemProps) {
   };
 
   const connected = account.state === "connected";
-  const signInLabel = account.oauth ? "다시 로그인" : "Samsung 로그인으로 바꾸기";
 
   return (
     <li className="account">
@@ -243,23 +259,6 @@ function AccountItem({ account, oauthAvailable, onChanged }: AccountItemProps) {
         </button>
 
         <div className="account-tools">
-          {(account.oauth || oauthAvailable) && (
-            <a className="icon-button" href={`${CONNECT_URL}?account=${account.id}`} aria-label={signInLabel} title={signInLabel}>
-              <RefreshIcon />
-            </a>
-          )}
-          {!account.oauth && (
-            <button
-              type="button"
-              className="icon-button"
-              aria-label="새 토큰"
-              title="새 토큰"
-              aria-expanded={tokenOpen}
-              onClick={() => setTokenOpen((open) => !open)}
-            >
-              <KeyIcon />
-            </button>
-          )}
           <DeleteButton label={account.name} onConfirm={remove} disabled={busy} />
         </div>
       </div>
@@ -276,7 +275,13 @@ function AccountItem({ account, oauthAvailable, onChanged }: AccountItemProps) {
         </p>
       )}
 
-      {!account.oauth && (tokenOpen || account.state === "expired") && (
+      {account.oauth && (
+        <a className="button-link account-relogin" href={connectUrl(from, account.id)}>
+          다시 로그인
+        </a>
+      )}
+
+      {!account.oauth && (
         <form className="connect-form" onSubmit={renew}>
           <label className="visually-hidden" htmlFor={inputId}>
             {account.name} 새 SmartThings 토큰
@@ -296,6 +301,12 @@ function AccountItem({ account, oauthAvailable, onChanged }: AccountItemProps) {
             {busy ? "확인 중…" : "갱신"}
           </button>
         </form>
+      )}
+
+      {!account.oauth && oauthAvailable && (
+        <a className="text-link" href={connectUrl(from, account.id)}>
+          Samsung 로그인으로 바꾸기
+        </a>
       )}
 
       <p className={`feedback${feedback?.success ? " success" : ""}`} role="status" aria-live="polite">
@@ -402,25 +413,26 @@ interface AddAccountButtonProps {
   /** Already at the most accounts the server reads with. */
   disabled: boolean;
   oauthAvailable: boolean;
+  from: "board" | undefined;
   /** 임시 토큰 연결 was picked: add a token row to the list. */
   onPickToken: () => void;
 }
 
 /** 계정 추가: a pop-up that offers Samsung sign-in (the main way) or a temporary token. */
-function AddAccountButton({ disabled, oauthAvailable, onPickToken }: AddAccountButtonProps) {
+function AddAccountButton({ disabled, oauthAvailable, from, onPickToken }: AddAccountButtonProps) {
   const [open, setOpen] = useState(false);
 
   return (
     <>
       <button
         type="button"
-        className="icon-button filled"
+        className="primary with-icon"
         onClick={() => setOpen(true)}
         disabled={disabled}
-        aria-label="계정 추가"
-        title={disabled ? `계정은 ${MAX_ACCOUNTS}개까지` : "계정 추가"}
+        title={disabled ? `계정은 ${MAX_ACCOUNTS}개까지` : undefined}
       >
         <PlusIcon />
+        계정 추가
       </button>
 
       <Modal open={open} onClose={() => setOpen(false)} id="add-account" labelledBy="add-account-title">
@@ -433,7 +445,7 @@ function AddAccountButton({ disabled, oauthAvailable, onPickToken }: AddAccountB
 
         <div className="add-choices">
           {oauthAvailable ? (
-            <a className="add-choice" href={CONNECT_URL}>
+            <a className="add-choice" href={connectUrl(from)}>
               <strong>삼성 계정 연결</strong>
               <span>기본 설정</span>
             </a>

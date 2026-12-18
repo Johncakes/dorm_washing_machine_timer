@@ -1,15 +1,17 @@
 import { guard, publicOrigin } from "@/lib/server/guard";
 import { CALLBACK_PATH, exchangeCode, oauthConfig } from "@/lib/server/oauth";
-import { clearedSignInCookie, openSignIn } from "@/lib/server/oauth-state";
+import { type SignInFrom, clearedSignInCookie, openSignIn } from "@/lib/server/oauth-state";
 import { AccountError, adoptToken, devicesFor } from "@/lib/server/poller";
 import { UpstreamError, listMachines, numberMachines, readAllDevices, readingsFromSnapshots } from "@/lib/server/smartthings";
 
-/** Back to the admin page, with what happened for it to show. */
-function back(request: Request, secure: boolean, result: string): Response {
+/** Back to where the sign-in started (the dashboard or the admin page), with what happened for it to show. */
+function back(request: Request, secure: boolean, result: string, from?: SignInFrom): Response {
+  const path = from === "board" ? "/" : "/admin";
+
   return new Response(null, {
     status: 303,
     headers: {
-      Location: `${publicOrigin(request).origin}/admin?smartthings=${result}`,
+      Location: `${publicOrigin(request).origin}${path}?smartthings=${result}`,
       "Set-Cookie": clearedSignInCookie(secure),
       "Cache-Control": "no-store",
     },
@@ -33,17 +35,17 @@ export async function GET(request: Request) {
 
   const code = params.get("code");
 
-  if (!code) return back(request, ctx.secure, "denied");
+  if (!code) return back(request, ctx.secure, "denied", signIn.from);
 
   const config = oauthConfig();
 
-  if (!config) return back(request, ctx.secure, "setup");
+  if (!config) return back(request, ctx.secure, "setup", signIn.from);
 
   try {
     const grant = await exchangeCode(config, code, `${publicOrigin(request).origin}${CALLBACK_PATH}`);
     const found = await listMachines(grant.accessToken);
 
-    if (found.length === 0) return back(request, ctx.secure, "no-machines");
+    if (found.length === 0) return back(request, ctx.secure, "no-machines", signIn.from);
 
     const numbered = numberMachines(found);
     const polled = devicesFor(numbered);
@@ -52,12 +54,13 @@ export async function GET(request: Request) {
 
     await adoptToken(grant.accessToken, all, states, { accountId: signIn.accountId, grant });
 
-    return back(request, ctx.secure, "connected");
+    return back(request, ctx.secure, "connected", signIn.from);
   } catch (error) {
-    if (error instanceof AccountError) return back(request, ctx.secure, error.code === "NO_ACCOUNT" ? "no-account" : "too-many");
+    if (error instanceof AccountError)
+      return back(request, ctx.secure, error.code === "NO_ACCOUNT" ? "no-account" : "too-many", signIn.from);
 
     console.error("[laundry] SmartThings sign-in failed:", error);
 
-    return back(request, ctx.secure, error instanceof UpstreamError && error.status === 402 ? "plan" : "error");
+    return back(request, ctx.secure, error instanceof UpstreamError && error.status === 402 ? "plan" : "error", signIn.from);
   }
 }

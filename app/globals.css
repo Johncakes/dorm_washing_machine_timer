@@ -364,6 +364,16 @@ svg {
   color: var(--muted);
 }
 
+/* The pill is a button: signs the admin in, or opens the SmartThings accounts once signed in. */
+button.status {
+  border: 0;
+}
+
+/* Signed in as admin: a thin blue ring. */
+.status[data-admin] {
+  box-shadow: inset 0 0 0 1.5px var(--blue);
+}
+
 /* Phones: tighter header buttons, so the title keeps its room. */
 @media (max-width: 480px) {
   .brand {
@@ -405,8 +415,18 @@ svg {
   text-decoration: none;
 }
 
-.notice a:hover {
+.notice a:hover,
+.notice-button:hover {
   text-decoration: underline;
+}
+
+.notice-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: inherit;
+  text-align: inherit;
 }
 
 /* ---- Areas ------------------------------------------------------------- */
@@ -453,9 +473,9 @@ svg {
 
 .area-head {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
   margin-left: calc(var(--label) + 12px);
   margin-bottom: 4px;
 }
@@ -480,6 +500,31 @@ svg {
   font-size: 0.62em;
   font-weight: 500;
   color: var(--muted);
+}
+
+/* Admin only, beside the area's name: add a machine, put the rows in order. */
+.area-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 4px;
+}
+
+.area-tools .icon-button.small {
+  width: 32px;
+  height: 32px;
+}
+
+.area-hint {
+  margin-right: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--blue);
+}
+
+.area-error {
+  font-size: 13px;
+  color: var(--red);
 }
 
 .row {
@@ -717,6 +762,43 @@ svg {
   box-shadow: inset 0 0 0 2px var(--line);
 }
 
+/* Putting a row in order: cards are picked up and dragged, never opened. */
+.card[data-arrange] {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  box-shadow: inset 0 0 0 1.5px var(--line);
+}
+
+.card[data-arrange] .card-word {
+  overflow: hidden;
+  max-width: 100%;
+  color: var(--sub);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card-grip {
+  color: var(--faint);
+}
+
+/* Where the held card will land. */
+.card[data-placeholder] {
+  opacity: 0.35;
+  outline: 2px dashed var(--blue);
+  outline-offset: -2px;
+}
+
+/* The held card, following the finger or mouse. */
+.card[data-overlay] {
+  cursor: grabbing;
+  box-shadow:
+    inset 0 0 0 2px var(--blue),
+    0 14px 32px rgb(0 0 0 / 25%);
+  transform: scale(1.06) rotate(-2deg);
+}
+
 /* Finishing soon: the only filled card. */
 .card[data-soon] {
   background: var(--blue-soft);
@@ -854,7 +936,7 @@ svg {
 }
 
 .panel h2 {
-  font-size: 18px;
+  font-size: 20px;
   font-weight: 700;
 }
 
@@ -886,7 +968,7 @@ svg {
   margin-top: 8vh;
 }
 
-.login h2 {
+.login .dialog-head {
   margin-bottom: 16px;
 }
 
@@ -931,22 +1013,23 @@ svg {
 /* SmartThings accounts in the admin page: one card each. */
 .accounts {
   display: grid;
-  gap: 12px;
-  margin: 12px 0 16px;
+  gap: 14px;
+  margin: 12px 0 18px;
   padding: 0;
   list-style: none;
 }
 
 .account {
-  padding: 16px;
-  border-radius: 16px;
+  min-width: 0;
+  padding: 18px 20px;
+  border-radius: 18px;
   background: var(--surface);
 }
 
 .account h3,
 .add-account h3 {
   margin: 0;
-  font-size: 15px;
+  font-size: 17px;
   font-weight: 700;
 }
 
@@ -982,8 +1065,8 @@ svg {
   display: flex;
   align-items: center;
   gap: 4px;
-  margin: 4px 0 0 14px;
-  font-size: 13px;
+  margin: 6px 0 0 14px;
+  font-size: 14px;
   color: var(--sub);
 }
 
@@ -999,8 +1082,18 @@ svg {
 
 .account .notice,
 .account .connect-form,
-.account .text-link {
-  margin-top: 10px;
+.account .text-link,
+.account-relogin {
+  margin-top: 14px;
+}
+
+.account-relogin {
+  padding: 11px 18px;
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
 }
 
 .account .text-link {
@@ -1109,7 +1202,7 @@ dialog#add-account {
 .device-kinds {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  gap: 16px 20px;
 }
 
 @media (max-width: 640px) {
@@ -1138,14 +1231,14 @@ dialog#add-account {
 
 .device-kind-title {
   margin: 0;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 700;
   color: var(--muted);
 }
 
 .device-edit-list {
   display: grid;
-  gap: 4px;
+  gap: 8px;
   margin: 0 0 6px;
   padding: 0;
   list-style: none;
@@ -1154,14 +1247,14 @@ dialog#add-account {
 /* One machine: name, SmartThings link, maintenance, remove. */
 .device-edit {
   display: grid;
-  grid-template-columns: 28px minmax(0, 1fr) auto auto;
-  min-height: 44px;
+  grid-template-columns: 28px minmax(0, 1fr) auto auto auto;
+  min-height: 58px;
   align-items: center;
-  gap: 8px;
-  padding: 6px 8px;
-  border-radius: 10px;
+  gap: 6px;
+  padding: 8px 8px 8px 10px;
+  border-radius: 14px;
   background: var(--surface);
-  font-size: 14px;
+  font-size: 15px;
 }
 
 .device-edit[data-maintenance] {
@@ -1176,9 +1269,9 @@ dialog#add-account {
 
 .device-link {
   min-width: 0;
-  padding: 7px 8px;
+  padding: 10px 10px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 10px;
   background: var(--bg);
   color: var(--ink);
   font: inherit;
@@ -1260,8 +1353,8 @@ dialog::backdrop {
 .icon-button {
   display: grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  width: 40px;
+  height: 40px;
   padding: 0;
   border: 0;
   border-radius: 50%;
@@ -1293,8 +1386,8 @@ a.icon-button {
 
 /* A bin that was tapped once: the second tap deletes. */
 .delete-confirm {
-  height: 32px;
-  padding: 0 12px;
+  height: 40px;
+  padding: 0 14px;
   border: 0;
   border-radius: 999px;
   background: var(--red);
@@ -1305,11 +1398,43 @@ a.icon-button {
 }
 
 .icon-button.small {
-  width: 28px;
-  height: 28px;
+  width: 36px;
+  height: 36px;
 }
 
 .icon-button.small svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* A button with an icon before its text. */
+.with-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.with-icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* A pill in the header with an icon and a word, like 로그아웃. */
+.bar-button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--sub);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.bar-button svg {
   width: 16px;
   height: 16px;
 }
@@ -1834,4 +1959,311 @@ dialog#install-guide {
 
 .account .feedback:empty {
   display: none;
+}
+
+/* ---- Admin pop-ups on the dashboard ------------------------------------ */
+
+dialog#admin-login {
+  width: min(360px, calc(100vw - 32px));
+}
+
+dialog#admin-login .login {
+  width: auto;
+  margin-top: 0;
+}
+
+dialog#admin-login .stack input {
+  background: var(--bg);
+}
+
+dialog#admin-login .feedback:empty {
+  display: none;
+}
+
+dialog#accounts {
+  width: min(460px, calc(100vw - 32px));
+}
+
+/* On the pop-up's white, each account is a grey card and its fields white. */
+dialog#accounts .account {
+  background: var(--bg);
+}
+
+dialog#accounts .account .connect-form input,
+dialog#accounts .add-account input,
+dialog#accounts .account-relogin {
+  background: var(--surface);
+}
+
+.accounts-foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 8px;
+}
+
+.accounts-foot .bar-button {
+  background: var(--bg);
+}
+
+dialog#add-machine {
+  width: min(380px, calc(100vw - 32px));
+}
+
+.admin-form {
+  display: grid;
+  gap: 14px;
+}
+
+.admin-form .dialog-head {
+  margin-bottom: 0;
+}
+
+.admin-field {
+  display: grid;
+  gap: 6px;
+}
+
+.admin-form .feedback {
+  margin: 0;
+}
+
+.admin-form .feedback:empty {
+  display: none;
+}
+
+.segmented button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* A machine's pop-up after 편집 (admin only). */
+.machine-edit {
+  display: grid;
+  /* minmax(0, …): the name field must not stretch the pop-up past its width. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+/* The name with its pencil on the left, the 점검 중 switch at the far right. */
+.machine-edit-head {
+  gap: 12px;
+  min-height: 40px;
+  margin-bottom: 0;
+}
+
+.machine-edit-title {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.machine-edit-name {
+  flex: 1;
+  width: 0;
+  min-width: 0;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--bg);
+  font-size: 18px;
+  font-weight: 700;
+}
+
+/* 점검 중, off: a grey outline pill; on: filled. */
+.maintenance-switch {
+  flex-shrink: 0;
+  height: 32px;
+  padding: 0 14px;
+  border: 1.5px solid var(--line);
+  border-radius: 999px;
+  background: none;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.maintenance-switch[aria-pressed="true"] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--surface);
+}
+
+.machine-edit-buttons {
+  display: flex;
+  gap: 8px;
+}
+
+.secondary {
+  padding: 12px 18px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--sub);
+  font-weight: 700;
+}
+
+.machine-edit .connect-form input,
+.machine-edit .device-link {
+  background: var(--bg);
+}
+
+.machine-edit .device-link {
+  width: 100%;
+  padding: 12px 14px;
+}
+
+.machine-edit .feedback {
+  margin: 0;
+}
+
+.machine-edit-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+/* 편집 at the very bottom of a machine's pop-up (admin only). */
+.detail-edit {
+  justify-content: center;
+  width: 100%;
+  margin-top: 16px;
+  padding: 12px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--sub);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.detail-edit svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* The SmartThings machine picker: a button with the current choice, opening a list below it. */
+.device-picker {
+  display: grid;
+  gap: 6px;
+}
+
+.device-picker-button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--bg);
+  text-align: left;
+}
+
+.device-picker-button > svg {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  color: var(--muted);
+  transition: transform 0.15s;
+}
+
+.device-picker-button[aria-expanded="true"] > svg {
+  transform: rotate(180deg);
+}
+
+.device-picker-button:disabled {
+  opacity: 0.6;
+}
+
+.device-list {
+  display: grid;
+  gap: 2px;
+  max-height: min(280px, 40dvh);
+  overflow-y: auto;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--bg);
+  outline: none;
+}
+
+.device-list[data-focus-visible] {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+
+.device-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  cursor: pointer;
+  outline: none;
+}
+
+.device-option[data-hovered],
+.device-option[data-focus-visible] {
+  background: var(--surface);
+}
+
+.device-option[data-focus-visible] {
+  box-shadow: inset 0 0 0 2px var(--blue);
+}
+
+.device-option[data-selected] {
+  background: var(--blue-soft);
+}
+
+.device-option[data-disabled] {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.device-option-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.device-option-name {
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.device-option[data-selected] .device-option-name {
+  color: var(--blue);
+}
+
+.device-option-meta {
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.device-option-check {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  color: var(--blue);
+  visibility: hidden;
+}
+
+.device-option-check svg {
+  width: 18px;
+  height: 18px;
+}
+
+.device-option[data-selected] .device-option-check {
+  visibility: visible;
 }

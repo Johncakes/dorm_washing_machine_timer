@@ -1,4 +1,4 @@
-import type { LayoutSlot, LiveMachineState, Machine, MachineKind } from "./types";
+import type { LayoutSlot, ListedMachine, LiveMachineState, Machine, MachineKind } from "./types";
 
 /** Machines per kind in each area before an admin edits the list. */
 export const MACHINES_PER_KIND = 5;
@@ -77,6 +77,42 @@ export function linkDevice<S extends { deviceId: string | null }>(slots: readonl
 
     return slot;
   });
+}
+
+/**
+ * Moves the slot `id` of one row to `index` within that row (dragging a card),
+ * leaving every other row where it was.
+ */
+export function moveInRow<S extends { id: number | null; area: AreaName; kind: MachineKind }>(
+  slots: readonly S[],
+  area: AreaName,
+  kind: MachineKind,
+  id: number,
+  index: number,
+): S[] {
+  const row = rowSlots(slots, area, kind);
+  const from = row.findIndex((slot) => slot.id === id);
+
+  if (from === -1) return [...slots];
+
+  const moved = row.toSpliced(from, 1);
+
+  moved.splice(Math.max(0, Math.min(index, moved.length)), 0, row[from]);
+
+  let next = 0;
+
+  return slots.map((slot) => (slot.area === area && slot.kind === kind ? moved[next++] : slot));
+}
+
+/** The SmartThings machines of one kind, alphabetical with numbers in order ("Washer 2" before "Washer 10"), unnamed ones last. */
+export function machinesOfKind(smartThings: readonly ListedMachine[], kind: MachineKind): ListedMachine[] {
+  return smartThings
+    .filter((machine) => machine.kind === kind)
+    .toSorted((a, b) =>
+      a.label === null || b.label === null
+        ? Number(a.label === null) - Number(b.label === null)
+        : a.label.localeCompare(b.label, "ko", { numeric: true, sensitivity: "base" }),
+    );
 }
 
 /** The most machines in any one row, so every row's cards are the same size. */

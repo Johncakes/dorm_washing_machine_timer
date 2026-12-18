@@ -2,9 +2,19 @@ import { AccountRemoveSchema, AccountRenameSchema, MAX_ACCOUNTS, TokenRequestSch
 import type { PollerStatus } from "@/lib/laundry/types";
 import { isAdmin } from "@/lib/server/admin";
 import { guard } from "@/lib/server/guard";
-import { AccountError, adoptToken, devicesFor, pollerStatus, removeAccount, renameAccount } from "@/lib/server/poller";
+import { demoLayout } from "@/lib/server/fake-smartthings";
+import {
+  AccountError,
+  adminLayout,
+  adoptToken,
+  devicesFor,
+  pollerStatus,
+  removeAccount,
+  renameAccount,
+  replaceLayout,
+} from "@/lib/server/poller";
 import { apiError, json, readJsonBody, upstreamErrorResponse } from "@/lib/server/responses";
-import { UpstreamError, listMachines, numberMachines, readMachineStatuses } from "@/lib/server/smartthings";
+import { UpstreamError, isDemoToken, listMachines, numberMachines, readMachineStatuses } from "@/lib/server/smartthings";
 
 const TOKEN_PATTERN = /^[A-Za-z0-9._~-]{20,2048}$/;
 
@@ -34,7 +44,8 @@ export async function POST(request: Request) {
   const body = await readJsonBody(request, TokenRequestSchema);
   const token = body?.token.trim().replace(/^Bearer\s+/i, "");
 
-  if (!body || !token || !TOKEN_PATTERN.test(token)) return apiError("BAD_TOKEN", "발급받은 토큰 문자열을 확인해 주세요.", 400);
+  if (!body || !token || !(TOKEN_PATTERN.test(token) || isDemoToken(token)))
+    return apiError("BAD_TOKEN", "발급받은 토큰 문자열을 확인해 주세요.", 400);
 
   try {
     const found = await listMachines(token);
@@ -49,6 +60,9 @@ export async function POST(request: Request) {
     const all = found.map((machine) => ({ ...machine, id: numbered.find((device) => device.deviceId === machine.deviceId)?.id }));
 
     await adoptToken(token, all, machines, { accountId: body.accountId, name: body.name });
+
+    // Pretend machines go where their names say, so every area fills in.
+    if (isDemoToken(token)) replaceLayout(demoLayout(adminLayout()));
 
     return json<PollerStatus>(pollerStatus());
   } catch (error) {

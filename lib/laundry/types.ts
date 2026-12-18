@@ -7,6 +7,7 @@ import type {
   AdminDevicesRequestSchema,
   AdminDevicesResponseSchema,
   AdminSlotSchema,
+  DeviceRelabelSchema,
   LayoutSlotSchema,
   ListedMachineSchema,
   SmartThingsMachineSchema,
@@ -107,6 +108,8 @@ export type ListedMachine = z.infer<typeof ListedMachineSchema>;
 export type AdminDevicesResponse = z.infer<typeof AdminDevicesResponseSchema>;
 
 export type AdminDevicesRequest = z.infer<typeof AdminDevicesRequestSchema>;
+
+export type DeviceRelabel = z.infer<typeof DeviceRelabelSchema>;
 
 export type MachineHistoryResponse = z.infer<typeof MachineHistoryResponseSchema>;
 

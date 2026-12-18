@@ -20,8 +20,13 @@ const INSTALLED_APPS = "https://api.smartthings.com/v1/installedapps";
 const KEY_HOST = "https://key.smartthings.com";
 const TIMEOUT_MS = 8_000;
 
-/** Only device events are needed; nothing is ever controlled. */
-export const OAUTH_SCOPES = "r:devices:*";
+/**
+ * Reading devices, plus writing them only to rename a machine from the admin page
+ * (`PUT /devices/{id}` label). Nothing is ever controlled: no `x:devices`.
+ * An account signed in before `w:devices:*` was asked for can still read; renaming
+ * with it fails until the admin signs in again.
+ */
+export const OAUTH_SCOPES = "r:devices:* w:devices:*";
 
 export const CALLBACK_PATH = "/api/smartthings/callback";
 
