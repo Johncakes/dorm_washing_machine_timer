@@ -167,11 +167,11 @@ function MachineEditor({ data, slot, fallbackName, onDeleted, onDone }: MachineE
       </div>
 
       <div className="admin-field">
-        <label className="setting-label" htmlFor={selectId}>
+        <span className="setting-label" id={selectId}>
           연결된 기기
-        </label>
+        </span>
         <DeviceSelect
-          id={selectId}
+          labelledBy={selectId}
           kind={slot.kind}
           value={deviceId}
           slots={data.slots}

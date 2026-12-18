@@ -73,11 +73,11 @@ function AddMachine({ area, devices, onClose }: AddMachineProps) {
       </div>
 
       <div className="admin-field">
-        <label className="setting-label" htmlFor="add-machine-device">
+        <span className="setting-label" id="add-machine-device">
           SmartThings 기기
-        </label>
+        </span>
         <DeviceSelect
-          id="add-machine-device"
+          labelledBy="add-machine-device"
           kind={kind}
           value={deviceId}
           slots={devices.slots}
