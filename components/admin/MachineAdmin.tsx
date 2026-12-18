@@ -174,8 +174,6 @@ function MachineEditor({ data, slot, fallbackName, onDeleted, onDone }: MachineE
           labelledBy={selectId}
           kind={slot.kind}
           value={deviceId}
-          slots={data.slots}
-          self={slot}
           smartThings={data.smartThings}
           disabled={busy}
           onChange={(next) => {

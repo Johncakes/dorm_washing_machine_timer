@@ -80,7 +80,6 @@ function AddMachine({ area, devices, onClose }: AddMachineProps) {
           labelledBy="add-machine-device"
           kind={kind}
           value={deviceId}
-          slots={devices.slots}
           smartThings={devices.smartThings}
           onChange={setDeviceId}
         />

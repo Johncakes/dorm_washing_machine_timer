@@ -1,9 +1,8 @@
 "use client";
 
 import { ListBox, ListBoxItem, type Selection } from "react-aria-components";
-import { KIND_LABELS } from "@/lib/laundry/format";
 import { machinesOfKind } from "@/lib/laundry/machines";
-import type { AdminSlot, ListedMachine, MachineKind } from "@/lib/laundry/types";
+import type { ListedMachine, MachineKind } from "@/lib/laundry/types";
 import { CheckIcon } from "../icons";
 
 interface DeviceSelectProps {
@@ -11,10 +10,6 @@ interface DeviceSelectProps {
   labelledBy: string;
   kind: MachineKind;
   value: string | null;
-  /** The saved list, to say where else a machine is linked. */
-  slots: readonly AdminSlot[];
-  /** The slot this list is for, left out of "linked elsewhere"; none for a new one. */
-  self?: AdminSlot;
   smartThings: readonly ListedMachine[];
   disabled?: boolean;
   onChange: (deviceId: string | null) => void;
@@ -26,20 +21,14 @@ const NONE = "none";
 /**
  * Picks the SmartThings machine a slot reads, as a list in the pop-up (React Aria's
  * ListBox: arrow keys, type to jump, screen readers). Each row is the machine's name,
- * and under it, in small grey text, its account (with more than one) and where else
- * it is linked now (choosing it moves it here).
+ * with its account in small grey text under it when there is more than one account.
+ * Choosing a machine linked elsewhere moves it here.
  */
-export function DeviceSelect({ labelledBy, kind, value, slots, self, smartThings, disabled, onChange }: DeviceSelectProps) {
+export function DeviceSelect({ labelledBy, kind, value, smartThings, disabled, onChange }: DeviceSelectProps) {
   const options = machinesOfKind(smartThings, kind);
   const listed = value === null || options.some((machine) => machine.deviceId === value);
   // With more than one account, each machine says which account(s) list it.
   const showAccounts = new Set(smartThings.flatMap((machine) => machine.accounts)).size > 1;
-
-  const linkedElsewhere = (deviceId: string) => {
-    const other = slots.find((slot) => slot.deviceId === deviceId && slot !== self);
-
-    return other ? `지금 ${other.area} ${KIND_LABELS[other.kind]} ${other.name}` : null;
-  };
 
   const rows = [
     { key: NONE, name: "연결 안 함", meta: null },
@@ -47,7 +36,7 @@ export function DeviceSelect({ labelledBy, kind, value, slots, self, smartThings
     ...options.map((machine) => ({
       key: machine.deviceId,
       name: machine.label ?? `이름 없는 기기 (${machine.deviceId.slice(0, 4)})`,
-      meta: [showAccounts ? machine.accounts.join(", ") : null, linkedElsewhere(machine.deviceId)].filter(Boolean).join(" · ") || null,
+      meta: showAccounts ? machine.accounts.join(", ") : null,
     })),
   ];
 
