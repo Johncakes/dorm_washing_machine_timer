@@ -28,6 +28,8 @@ export function Modal({ open, onClose, id, labelledBy, children }: ModalProps) {
       opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       dialog.showModal();
       document.body.style.overflow = "hidden";
+      // React's autoFocus runs before the dialog opens; a field marked data-autofocus takes focus instead of the first button.
+      dialog.querySelector<HTMLElement>("[data-autofocus]")?.focus();
     } else if (!open && dialog.open) {
       dialog.close();
     }
@@ -36,7 +38,10 @@ export function Modal({ open, onClose, id, labelledBy, children }: ModalProps) {
   // Unlock scrolling if the modal unmounts while open.
   useEffect(() => () => void (document.body.style.overflow = ""), []);
 
-  const handleClose = () => {
+  const handleClose = (event: React.SyntheticEvent<HTMLDialogElement>) => {
+    // React passes a pop-up's close on to the pop-ups around it; only this dialog's own closing counts.
+    if (event.target !== event.currentTarget) return;
+
     document.body.style.overflow = "";
 
     if (opener.current?.isConnected) opener.current.focus();

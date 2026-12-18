@@ -3,9 +3,9 @@
  * unwrap a result, throwing `ApiRequestError` where the client returned `ok: false`, so a
  * failed request shows up as the query's error.
  */
-import { queryOptions } from "@tanstack/react-query";
+import { type QueryClient, queryOptions } from "@tanstack/react-query";
 import { adminApi, laundryApi, pushApi, type ApiResult } from "./api-client";
-import { POLL_INTERVAL_MS, type ApiError, type MachineKind } from "./types";
+import { POLL_INTERVAL_MS, type AdminSessionResponse, type ApiError, type MachineKind } from "./types";
 
 /** A request the API client reported as failed; `apiError` is what the server (or client) said. */
 export class ApiRequestError extends Error {
@@ -45,6 +45,16 @@ export const queryKeys = {
   adminStatus: ["admin", "status"] as const,
   adminDevices: ["admin", "devices"] as const,
 };
+
+/** Records whether this browser is signed in as admin. Signing out drops everything an admin saw. */
+export function setAdminSession(client: QueryClient, admin: boolean): void {
+  client.setQueryData<AdminSessionResponse>(queryKeys.adminSession, { admin });
+
+  if (admin) return;
+
+  client.removeQueries({ queryKey: queryKeys.adminStatus });
+  client.removeQueries({ queryKey: queryKeys.adminDevices });
+}
 
 /** How often the admin console refreshes the poller status while visible. */
 export const ADMIN_REFRESH_MS = 30_000;

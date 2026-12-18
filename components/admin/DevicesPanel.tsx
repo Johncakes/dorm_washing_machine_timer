@@ -4,7 +4,16 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { adminApi } from "@/lib/laundry/api-client";
 import { KIND_LABELS } from "@/lib/laundry/format";
-import { AREAS, type AreaName, MAX_SLOTS_PER_ROW, ROW_KINDS, linkDevice, numberByPosition, rowSlots } from "@/lib/laundry/machines";
+import {
+  AREAS,
+  type AreaName,
+  MAX_SLOTS_PER_ROW,
+  ROW_KINDS,
+  linkDevice,
+  machinesOfKind,
+  numberByPosition,
+  rowSlots,
+} from "@/lib/laundry/machines";
 import { PencilIcon, PlusIcon, UndoIcon, WrenchIcon } from "@/components/icons";
 import { DeleteButton } from "./DeleteButton";
 import { adminDevicesQuery, isNotAdmin, queryKeys, unwrap } from "@/lib/laundry/queries";
@@ -242,14 +251,7 @@ interface DeviceRowProps {
 
 /** One machine: its number, the SmartThings machine it reads (and renaming it there), maintenance, and remove. */
 function DeviceRow({ slot, smartThings, draft, busy, onRename, onLink, onMaintenance, onRemove }: DeviceRowProps) {
-  // Alphabetical, with numbers in order ("Washer 2" before "Washer 10"); machines without a name last.
-  const options = smartThings
-    .filter((machine) => machine.kind === slot.kind)
-    .toSorted((a, b) =>
-      a.label === null || b.label === null
-        ? Number(a.label === null) - Number(b.label === null)
-        : a.label.localeCompare(b.label, "ko", { numeric: true, sensitivity: "base" }),
-    );
+  const options = machinesOfKind(smartThings, slot.kind);
 
   const linked = options.find((machine) => machine.deviceId === slot.deviceId) ?? null;
   const listed = slot.deviceId === null || linked !== null;

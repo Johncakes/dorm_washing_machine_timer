@@ -4,9 +4,12 @@ import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { adminApi } from "@/lib/laundry/api-client";
 import { unwrap } from "@/lib/laundry/queries";
+import { CloseIcon } from "../icons";
 
 interface LoginFormProps {
   onSignedIn: () => void;
+  /** Shown in a pop-up: a close button beside the title. */
+  onClose?: () => void;
 }
 
 interface Credentials {
@@ -15,7 +18,7 @@ interface Credentials {
 }
 
 /** Admin sign-in. The password field is uncontrolled and cleared after each try. */
-export function LoginForm({ onSignedIn }: LoginFormProps) {
+export function LoginForm({ onSignedIn, onClose }: LoginFormProps) {
   // Kept until the next answer, so the last failure stays on screen while signing in again.
   const [error, setError] = useState<string | null>(null);
 
@@ -40,11 +43,18 @@ export function LoginForm({ onSignedIn }: LoginFormProps) {
 
   return (
     <section className="panel login" aria-labelledby="login-title">
-      <h2 id="login-title">관리자 로그인</h2>
+      <div className="dialog-head">
+        <h2 id="login-title">관리자 로그인</h2>
+        {onClose && (
+          <button type="button" className="icon-button" aria-label="닫기" onClick={onClose}>
+            <CloseIcon />
+          </button>
+        )}
+      </div>
       <form className="stack" onSubmit={handleSubmit}>
         <label>
           아이디
-          <input name="user" autoComplete="username" required maxLength={200} />
+          <input name="user" autoComplete="username" required maxLength={200} data-autofocus />
         </label>
         <label>
           비밀번호

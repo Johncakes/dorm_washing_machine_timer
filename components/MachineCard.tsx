@@ -9,7 +9,7 @@ import {
   statusWord,
 } from "@/lib/laundry/format";
 import type { Machine, MachineKind } from "@/lib/laundry/types";
-import { BellIcon, UnlinkIcon, WrenchIcon } from "./icons";
+import { ArrangeIcon, BellIcon, UnlinkIcon, WrenchIcon } from "./icons";
 
 interface MachineCardProps {
   machine: Machine;
@@ -22,6 +22,11 @@ interface MachineCardProps {
   alert?: "on" | "off" | null;
   /** Opens the machine's detail pop-up. */
   onOpen: () => void;
+  /**
+   * The admin is putting the row in order: the card is dragged instead of opened, shows
+   * `caption` (the SmartThings name) in place of its status word, and arrow keys move it.
+   */
+  arrange?: { caption: string; dragging: boolean; onMove: (step: -1 | 1) => void };
 }
 
 /**
@@ -38,7 +43,9 @@ interface MachineCardProps {
  * wrench in the middle and "점검 중". Clicking any card opens its details,
  * unconnected ones included, so earlier uses stay viewable.
  */
-export function MachineCard({ machine, kind, alert = null, onOpen }: MachineCardProps) {
+export function MachineCard({ machine, kind, alert = null, onOpen, arrange }: MachineCardProps) {
+  if (arrange) return <ArrangeCard machine={machine} kind={kind} arrange={arrange} />;
+
   if (machine.maintenance) return <MaintenanceCard machine={machine} kind={kind} onOpen={onOpen} />;
 
   const label = machineLabel(machine, kind);
@@ -48,7 +55,7 @@ export function MachineCard({ machine, kind, alert = null, onOpen }: MachineCard
   const tone = statusTone(machine);
 
   return (
-    <li className="card" data-status={machine.status} data-soon={isSoon(machine) || undefined} title={label}>
+    <li className="card" data-slot={machine.id} data-status={machine.status} data-soon={isSoon(machine) || undefined} title={label}>
       <span className="card-head">
         <span className="card-id">
           <span className="card-number">{machine.name ?? machine.id}</span>
@@ -114,7 +121,7 @@ function MaintenanceCard({ machine, kind, onOpen }: Omit<MachineCardProps, "aler
   const label = machineLabel(machine, kind);
 
   return (
-    <li className="card" data-maintenance title={label}>
+    <li className="card" data-slot={machine.id} data-maintenance title={label}>
       <span className="card-head">
         <span className="card-id">
           <span className="card-number">{machine.name ?? machine.id}</span>
@@ -129,6 +136,47 @@ function MaintenanceCard({ machine, kind, onOpen }: Omit<MachineCardProps, "aler
       </span>
 
       <button type="button" className="card-hit" aria-label={`${label}. 자세히 보기`} aria-haspopup="dialog" onClick={onOpen} />
+    </li>
+  );
+}
+
+/**
+ * A card while its row is put in order: its number, a grip feel, and the SmartThings
+ * machine it reads, so the admin can tell which is which. Dragged with the pointer
+ * (the row handles that) or moved with the arrow keys.
+ */
+function ArrangeCard({ machine, kind, arrange }: Required<Pick<MachineCardProps, "machine" | "kind" | "arrange">>) {
+  const label = machineLabel(machine, kind);
+
+  return (
+    <li className="card" data-slot={machine.id} data-arrange data-dragging={arrange.dragging || undefined} title={arrange.caption}>
+      <span className="card-head">
+        <span className="card-id">
+          <span className="card-number">{machine.name ?? machine.id}</span>
+        </span>
+      </span>
+
+      <span className="card-body">
+        <span className="card-unlink card-grip">
+          <ArrangeIcon />
+        </span>
+        <span className="card-word">{arrange.caption}</span>
+      </span>
+
+      <button
+        type="button"
+        className="card-hit"
+        aria-label={`${label}, ${arrange.caption}. 좌우 화살표로 순서 바꾸기`}
+        onKeyDown={(event) => {
+          const step =
+            event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : 0;
+
+          if (step === 0) return;
+
+          event.preventDefault();
+          arrange.onMove(step);
+        }}
+      />
     </li>
   );
 }

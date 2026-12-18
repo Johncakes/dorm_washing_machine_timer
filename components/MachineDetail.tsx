@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { InstallGuide } from "./InstallGuide";
 import type { PushAlerts } from "@/hooks/usePushAlerts";
 import { track } from "@/lib/laundry/analytics";
@@ -29,6 +29,8 @@ interface MachineDetailProps {
   kind: MachineKind;
   /** This browser's "finished" notifications; null where they can't be set (machines under maintenance). */
   alerts: PushAlerts | null;
+  /** Signed in as admin: the machine's admin tools, shown under the title. */
+  adminTools?: ReactNode;
   onClose: () => void;
 }
 
@@ -36,7 +38,7 @@ interface MachineDetailProps {
  * A machine's details: how many minutes are left and when it ends, when the
  * current use started and what it has done so far, and the use before it.
  */
-export function MachineDetail({ machine, kind, alerts, onClose }: MachineDetailProps) {
+export function MachineDetail({ machine, kind, alerts, adminTools, onClose }: MachineDetailProps) {
   const open = machine !== null;
   const id = machine?.id ?? 0;
   const status = machine?.status ?? "unknown";
@@ -71,6 +73,8 @@ export function MachineDetail({ machine, kind, alerts, onClose }: MachineDetailP
               <CloseIcon />
             </button>
           </div>
+
+          {adminTools}
 
           <ConnectionNote machine={machine} />
 

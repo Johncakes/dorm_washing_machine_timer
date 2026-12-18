@@ -14,7 +14,17 @@ const COOKIE = "laundry_oauth";
 const PURPOSE = "laundry-oauth-state/v1";
 const MAX_AGE_SECONDS = 10 * 60;
 
-const StateSchema = z.object({ state: z.string(), accountId: z.number().int().positive().optional(), until: z.number() });
+/** Where the admin started the sign-in, so they come back there: the dashboard, or /admin when left out. */
+export const SignInFromSchema = z.enum(["board"]);
+
+export type SignInFrom = z.infer<typeof SignInFromSchema>;
+
+const StateSchema = z.object({
+  state: z.string(),
+  accountId: z.number().int().positive().optional(),
+  from: SignInFromSchema.optional(),
+  until: z.number(),
+});
 
 export type SignInState = z.infer<typeof StateSchema>;
 
@@ -22,10 +32,11 @@ export async function signInCookie(
   key: string,
   secure: boolean,
   accountId: number | undefined,
+  from: SignInFrom | undefined,
   now = Date.now(),
 ): Promise<{ state: string; cookie: string }> {
   const state = randomBytes(24).toString("base64url");
-  const sealed = await sealText(JSON.stringify({ state, accountId, until: now + MAX_AGE_SECONDS * 1000 }), key, PURPOSE);
+  const sealed = await sealText(JSON.stringify({ state, accountId, from, until: now + MAX_AGE_SECONDS * 1000 }), key, PURPOSE);
 
   // Lax, so the cookie comes back on Samsung's top-level redirect.
   const cookie = `${COOKIE}=${sealed}; Path=/api/smartthings; HttpOnly;${secure ? " Secure;" : ""} SameSite=Lax; Max-Age=${MAX_AGE_SECONDS}`;
