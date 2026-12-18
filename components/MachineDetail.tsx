@@ -9,17 +9,7 @@ import type { PushAlerts } from "@/hooks/usePushAlerts";
 import { track } from "@/lib/laundry/analytics";
 import { alertOffer, machineKey } from "@/lib/laundry/push";
 import { historyQuery } from "@/lib/laundry/queries";
-import {
-  KIND_LABELS,
-  MAINTENANCE_LABEL,
-  STATUS_LABELS,
-  clockTime,
-  doorLabel,
-  doorNote,
-  finishTime,
-  isTimed,
-  statusTone,
-} from "@/lib/laundry/format";
+import { KIND_LABELS, MAINTENANCE_LABEL, STATUS_LABELS, clockTime, finishTime, isTimed, statusTone } from "@/lib/laundry/format";
 import { OUTCOME_LABELS, changeText, dateTime, duration, minutesBetween, splitUses, timeOnly, usesByDay } from "@/lib/laundry/log-format";
 import type { Cycle, Machine, MachineKind } from "@/lib/laundry/types";
 import { BellIcon, CloseIcon, PencilIcon } from "./icons";
@@ -77,15 +67,7 @@ export function MachineDetail({ machine, kind, alerts, admin, onClose }: Machine
         <div className="detail">
           <div className="dialog-head">
             <div className="detail-title">
-              <h2 id="machine-detail-title">
-                {smartThingsName ?? plainName}
-                {smartThingsName && slot && (
-                  <small>
-                    {" "}
-                    {slot.area} {plainName}
-                  </small>
-                )}
-              </h2>
+              <h2 id="machine-detail-title">{smartThingsName ?? plainName}</h2>
               <span className="detail-status" data-tone={machine.maintenance ? undefined : (tone ?? undefined)}>
                 {tone && !machine.maintenance && <span className="card-bubble" data-tone={tone} aria-hidden="true" />}
                 {machine.maintenance ? MAINTENANCE_LABEL : STATUS_LABELS[machine.status]}
@@ -101,8 +83,6 @@ export function MachineDetail({ machine, kind, alerts, admin, onClose }: Machine
           ) : (
             <>
               <ConnectionNote machine={machine} />
-
-              <DoorSection machine={machine} kind={kind} />
 
               <NowSection machine={machine} kind={kind} current={uses.current} alerts={alerts} />
 
@@ -163,32 +143,6 @@ function ConnectionNote({ machine }: ConnectionNoteProps) {
     );
 
   return null;
-}
-
-interface DoorSectionProps {
-  machine: Machine;
-  kind: MachineKind;
-}
-
-/** The door sensor's reading and, for a stopped machine, whether laundry is probably still inside. */
-function DoorSection({ machine, kind }: DoorSectionProps) {
-  const door = doorLabel(machine);
-
-  if (!door) return null;
-
-  const note = doorNote(machine, kind);
-
-  return (
-    <>
-      <dl className="facts">
-        <div>
-          <dt>문</dt>
-          <dd>{door}</dd>
-        </div>
-      </dl>
-      {note && <p className="detail-note">{note}</p>}
-    </>
-  );
 }
 
 interface NowSectionProps {
