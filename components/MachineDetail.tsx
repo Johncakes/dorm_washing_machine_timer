@@ -65,23 +65,23 @@ export function MachineDetail({ machine, kind, alerts, admin, onClose }: Machine
     <Modal open={open} onClose={close} id="machine-detail" labelledBy="machine-detail-title">
       {machine && (
         <div className="detail">
-          <div className="dialog-head">
-            <div className="detail-title">
-              <h2 id="machine-detail-title">{smartThingsName ?? plainName}</h2>
-              <span className="detail-status" data-tone={machine.maintenance ? undefined : (tone ?? undefined)}>
-                {tone && !machine.maintenance && <span className="card-bubble" data-tone={tone} aria-hidden="true" />}
-                {machine.maintenance ? MAINTENANCE_LABEL : STATUS_LABELS[machine.status]}
-              </span>
-            </div>
-            <button type="button" className="icon-button" aria-label="닫기" onClick={close}>
-              <CloseIcon />
-            </button>
-          </div>
-
           {isEditing ? (
-            <MachineAdmin kind={kind} id={id} onDeleted={close} onDone={() => setEditing(null)} />
+            <MachineAdmin kind={kind} id={id} fallbackName={plainName} onDeleted={close} onDone={() => setEditing(null)} />
           ) : (
             <>
+              <div className="dialog-head">
+                <div className="detail-title">
+                  <h2 id="machine-detail-title">{smartThingsName ?? plainName}</h2>
+                  <span className="detail-status" data-tone={machine.maintenance ? undefined : (tone ?? undefined)}>
+                    {tone && !machine.maintenance && <span className="card-bubble" data-tone={tone} aria-hidden="true" />}
+                    {machine.maintenance ? MAINTENANCE_LABEL : STATUS_LABELS[machine.status]}
+                  </span>
+                </div>
+                <button type="button" className="icon-button" aria-label="닫기" onClick={close}>
+                  <CloseIcon />
+                </button>
+              </div>
+
               <ConnectionNote machine={machine} />
 
               <NowSection machine={machine} kind={kind} current={uses.current} alerts={alerts} />

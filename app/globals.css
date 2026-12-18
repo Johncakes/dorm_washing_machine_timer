@@ -2040,7 +2040,64 @@ dialog#add-machine {
 .machine-edit {
   display: grid;
   gap: 16px;
-  margin-top: 16px;
+}
+
+/* The name with its pencil on the left, the 점검 중 switch at the far right. */
+.machine-edit-head {
+  gap: 12px;
+  min-height: 40px;
+  margin-bottom: 0;
+}
+
+.machine-edit-title {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.machine-edit-name {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--bg);
+  font-size: 18px;
+  font-weight: 700;
+}
+
+/* 점검 중, off: a grey outline pill; on: filled. */
+.maintenance-switch {
+  flex-shrink: 0;
+  height: 32px;
+  padding: 0 14px;
+  border: 1.5px solid var(--line);
+  border-radius: 999px;
+  background: none;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.maintenance-switch[aria-pressed="true"] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--surface);
+}
+
+.machine-edit-buttons {
+  display: flex;
+  gap: 8px;
+}
+
+.secondary {
+  padding: 12px 18px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--sub);
+  font-weight: 700;
 }
 
 .machine-edit .connect-form input,
