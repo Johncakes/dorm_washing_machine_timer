@@ -39,6 +39,9 @@ export const API_ERROR_CODES = [
   "BAD_ACCOUNT",
   "NO_ACCOUNT",
   "TOO_MANY_ACCOUNTS",
+  "BAD_LABEL",
+  "NOT_LISTED",
+  "NO_WRITE_PERMISSION",
   // Client-side only
   "NETWORK",
   "BAD_RESPONSE",
@@ -268,6 +271,15 @@ export const AdminDevicesResponseSchema = z.object({
 /** `PUT /api/admin/devices`: the whole list, in order. A slot without an id is new. */
 export const AdminDevicesRequestSchema = z.object({
   slots: z.array(AdminSlotSchema.extend({ id: SlotIdSchema.nullable() })).max(200),
+});
+
+/** Longest name sent to SmartThings for a machine. */
+export const MAX_DEVICE_LABEL_LENGTH = 40;
+
+/** `PATCH /api/admin/devices`: renames a machine in the SmartThings app. */
+export const DeviceRelabelSchema = z.object({
+  deviceId: z.string().max(64),
+  label: z.string().trim().min(1).max(MAX_DEVICE_LABEL_LENGTH),
 });
 
 // --- Push notifications -------------------------------------------------------

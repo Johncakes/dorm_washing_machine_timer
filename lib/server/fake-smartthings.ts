@@ -118,6 +118,17 @@ function listItem(machine: FakeMachine, withStatus: boolean) {
   };
 }
 
+/** `PUT /devices/{id}` with a new label. False for a device that doesn't exist. */
+export function relabelFakeMachine(deviceId: string, label: string): boolean {
+  const machine = machines.find((m) => m.deviceId === deviceId);
+
+  if (!machine) return false;
+
+  machine.label = label;
+
+  return true;
+}
+
 /**
  * The JSON Samsung would send for a devices API request, given the part of the
  * URL after `/v1/devices`; null for a device that doesn't exist.

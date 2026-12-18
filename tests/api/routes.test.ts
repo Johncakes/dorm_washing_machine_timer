@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { POST as login } from "@/app/api/admin/login/route";
-import { GET as devices, PUT as saveDevices } from "@/app/api/admin/devices/route";
+import { GET as devices, PATCH as relabel, PUT as saveDevices } from "@/app/api/admin/devices/route";
 import { GET as status } from "@/app/api/admin/status/route";
 import { POST as logout } from "@/app/api/admin/logout/route";
 import { GET as adminSession } from "@/app/api/admin/session/route";
@@ -35,6 +35,13 @@ const signIn = async (base = ORIGIN) => {
 };
 
 const adminCookie = async () => cookiePair((await signIn()).headers.get("set-cookie"));
+
+/** `healthySamsung` for reads, answering a device rename (`PUT /devices/{id}`) with `status`. */
+const samsungAnsweringPut = (status: number) => {
+  const reads = healthySamsung().getMockImplementation()!;
+
+  return mockSamsung((url, init) => (init.method === "PUT" ? new Response("{}", { status }) : reads(url, init)));
+};
 
 beforeEach(() => {
   vi.stubEnv("LAUNDRY_SESSION_KEY", SESSION_KEY);
@@ -280,6 +287,66 @@ describe("admin devices", () => {
 
     await devices(apiRequest("admin/devices", { cookie }));
     expect(listCalls()).toBe(calls);
+  });
+
+  it("renames a machine in SmartThings and keeps the new name", async () => {
+    const cookie = await adminCookie();
+    healthySamsung();
+
+    await connectToken(apiRequest("admin/token", { method: "POST", body: { token: TOKEN }, cookie }));
+
+    const fetch = samsungAnsweringPut(200);
+
+    const response = await relabel(
+      apiRequest("admin/devices", { method: "PATCH", body: { deviceId: DEVICE_ID, label: "  율곡 건조기 1  " }, cookie }),
+    );
+
+    expect(response.status).toBe(200);
+    expect((await response.json()).smartThings).toEqual([
+      { kind: "washer", deviceId: DEVICE_ID, label: "율곡 건조기 1", accounts: ["계정 1"] },
+    ]);
+
+    const put = fetch.mock.calls.find(([, init]) => init?.method === "PUT");
+
+    expect(put).toBeDefined();
+    expect(String(put?.[0])).toBe(`https://api.smartthings.com/v1/devices/${DEVICE_ID}`);
+    expect(JSON.parse(String(put?.[1]?.body))).toEqual({ label: "율곡 건조기 1" });
+    expect(new Headers(put?.[1]?.headers).get("authorization")).toBe(`Bearer ${TOKEN}`);
+  });
+
+  it("says when no token may rename, and rejects bad requests", async () => {
+    const cookie = await adminCookie();
+    healthySamsung();
+
+    expect((await relabel(apiRequest("admin/devices", { method: "PATCH", body: { deviceId: DEVICE_ID, label: "x" } }))).status).toBe(401);
+
+    await connectToken(apiRequest("admin/token", { method: "POST", body: { token: TOKEN }, cookie }));
+
+    samsungAnsweringPut(403);
+
+    const refused = await relabel(
+      apiRequest("admin/devices", { method: "PATCH", body: { deviceId: DEVICE_ID, label: "새 이름" }, cookie }),
+    );
+
+    expect(refused.status).toBe(403);
+    expect((await refused.json()).code).toBe("NO_WRITE_PERMISSION");
+
+    const bad = await relabel(apiRequest("admin/devices", { method: "PATCH", body: { deviceId: "../x", label: "새 이름" }, cookie }));
+    expect(bad.status).toBe(400);
+
+    const empty = await relabel(apiRequest("admin/devices", { method: "PATCH", body: { deviceId: DEVICE_ID, label: "   " }, cookie }));
+    expect(empty.status).toBe(400);
+
+    const unknown = await relabel(
+      apiRequest("admin/devices", {
+        method: "PATCH",
+        body: { deviceId: "11111111-1111-4111-8111-111111111111", label: "새 이름" },
+        cookie,
+      }),
+    );
+
+    expect(unknown.status).toBe(404);
+    expect((await unknown.json()).code).toBe("NOT_LISTED");
   });
 
   it("rejects names that don't fit", async () => {

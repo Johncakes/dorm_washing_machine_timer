@@ -1165,7 +1165,7 @@ dialog#add-account {
 /* One machine: name, SmartThings link, maintenance, remove. */
 .device-edit {
   display: grid;
-  grid-template-columns: 28px minmax(0, 1fr) auto auto;
+  grid-template-columns: 28px minmax(0, 1fr) auto auto auto;
   min-height: 58px;
   align-items: center;
   gap: 6px;

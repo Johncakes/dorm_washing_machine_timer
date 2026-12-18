@@ -5,10 +5,11 @@ import { useEffect, useState } from "react";
 import { adminApi } from "@/lib/laundry/api-client";
 import { KIND_LABELS } from "@/lib/laundry/format";
 import { AREAS, type AreaName, MAX_SLOTS_PER_ROW, ROW_KINDS, linkDevice, numberByPosition, rowSlots } from "@/lib/laundry/machines";
-import { PlusIcon, UndoIcon, WrenchIcon } from "@/components/icons";
+import { PencilIcon, PlusIcon, UndoIcon, WrenchIcon } from "@/components/icons";
 import { DeleteButton } from "./DeleteButton";
 import { adminDevicesQuery, isNotAdmin, queryKeys, unwrap } from "@/lib/laundry/queries";
-import type { AdminDevicesResponse, AdminSlot, ListedMachine, MachineKind } from "@/lib/laundry/types";
+import { MAX_DEVICE_LABEL_LENGTH } from "@/lib/laundry/schemas";
+import type { AdminDevicesResponse, AdminSlot, DeviceRelabel, ListedMachine, MachineKind } from "@/lib/laundry/types";
 
 /** A slot being edited. New ones have no id until saved; `key` keeps React rows stable. */
 type DraftSlot = Omit<AdminSlot, "id"> & { id: number | null; key: string };
@@ -75,6 +76,22 @@ export function DevicesPanel({ onSaved, onSignedOut }: DevicesPanelProps) {
     },
   });
 
+  // Renaming goes to SmartThings right away, apart from "저장"; unsaved edits to the list are kept.
+  const relabel = useMutation({
+    mutationFn: (body: DeviceRelabel) => unwrap(adminApi.relabelDevice(body)),
+    onSuccess: (next) => {
+      const previous = queryClient.getQueryData(queryKeys.adminDevices);
+
+      setEdit((current) => (current && current.base === previous ? { ...current, base: next } : current));
+      queryClient.setQueryData(queryKeys.adminDevices, next);
+      setFeedback({ message: "SmartThings 이름을 바꿨어요", success: true });
+    },
+    onError: (error) => {
+      if (isNotAdmin(error)) onSignedOut();
+      else setFeedback({ message: error.message, success: false });
+    },
+  });
+
   const data = devices.data;
 
   if (!data) return null;
@@ -82,7 +99,7 @@ export function DevicesPanel({ onSaved, onSignedOut }: DevicesPanelProps) {
   const saved = data.slots;
   const smartThings = data.smartThings;
   const draft = edit?.base === data ? edit.slots : toDraft(saved);
-  const busy = save.isPending;
+  const busy = save.isPending || relabel.isPending;
   const dirty = snapshot(draft) !== snapshot(toDraft(saved));
   const loadError = devices.isError && !signedOut && devices.errorUpdatedAt !== dismissedErrorAt ? devices.error.message : null;
   const shown: Feedback = feedback ?? (loadError ? { message: loadError, success: false } : null);
@@ -118,6 +135,19 @@ export function DevicesPanel({ onSaved, onSignedOut }: DevicesPanelProps) {
   const revert = () => {
     clearFeedback();
     setEdit(null);
+  };
+
+  /** Asks for a new SmartThings name for a machine and sends it. */
+  const rename = (machine: ListedMachine) => {
+    const label = window
+      .prompt("SmartThings 기기 이름", machine.label ?? "")
+      ?.trim()
+      .slice(0, MAX_DEVICE_LABEL_LENGTH);
+
+    if (!label || label === machine.label) return;
+
+    clearFeedback();
+    relabel.mutate({ deviceId: machine.deviceId, label });
   };
 
   return (
@@ -163,6 +193,8 @@ export function DevicesPanel({ onSaved, onSignedOut }: DevicesPanelProps) {
                         slot={slot}
                         smartThings={smartThings}
                         draft={draft}
+                        busy={busy}
+                        onRename={rename}
                         onLink={(deviceId) => link(slot.key, deviceId)}
                         onMaintenance={(maintenance) => update(slot.key, { maintenance })}
                         onRemove={() => remove(slot.key)}
@@ -201,13 +233,15 @@ interface DeviceRowProps {
   slot: DraftSlot;
   smartThings: readonly ListedMachine[];
   draft: readonly DraftSlot[];
+  busy: boolean;
+  onRename: (machine: ListedMachine) => void;
   onLink: (deviceId: string | null) => void;
   onMaintenance: (maintenance: boolean) => void;
   onRemove: () => void;
 }
 
-/** One machine: its number, the SmartThings machine it reads, maintenance, and remove. */
-function DeviceRow({ slot, smartThings, draft, onLink, onMaintenance, onRemove }: DeviceRowProps) {
+/** One machine: its number, the SmartThings machine it reads (and renaming it there), maintenance, and remove. */
+function DeviceRow({ slot, smartThings, draft, busy, onRename, onLink, onMaintenance, onRemove }: DeviceRowProps) {
   // Alphabetical, with numbers in order ("Washer 2" before "Washer 10"); machines without a name last.
   const options = smartThings
     .filter((machine) => machine.kind === slot.kind)
@@ -217,7 +251,8 @@ function DeviceRow({ slot, smartThings, draft, onLink, onMaintenance, onRemove }
         : a.label.localeCompare(b.label, "ko", { numeric: true, sensitivity: "base" }),
     );
 
-  const listed = slot.deviceId === null || options.some((machine) => machine.deviceId === slot.deviceId);
+  const linked = options.find((machine) => machine.deviceId === slot.deviceId) ?? null;
+  const listed = slot.deviceId === null || linked !== null;
   // With more than one account, each machine says which account(s) list it.
   const showAccounts = new Set(smartThings.flatMap((machine) => machine.accounts)).size > 1;
   const linkId = `device-link-${slot.key}`;
@@ -251,6 +286,17 @@ function DeviceRow({ slot, smartThings, draft, onLink, onMaintenance, onRemove }
           );
         })}
       </select>
+
+      <button
+        type="button"
+        className="icon-button device-rename"
+        disabled={!linked || busy}
+        aria-label={`${slot.area} ${KIND_LABELS[slot.kind]} ${slot.name} SmartThings 이름 바꾸기`}
+        title="SmartThings 이름 바꾸기"
+        onClick={() => linked && onRename(linked)}
+      >
+        <PencilIcon />
+      </button>
 
       <button
         type="button"

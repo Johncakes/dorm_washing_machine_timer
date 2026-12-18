@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { LiveMachineState, MachineKind, MachineStatus, SmartThingsMachine } from "@/lib/laundry/types";
 import { MACHINES_PER_KIND } from "@/lib/laundry/machines";
 import { DEVICE_ID_PATTERN, type DeviceEntry } from "./devices";
-import { DEMO_TOKEN, fakeDevicesResponse } from "./fake-smartthings";
+import { DEMO_TOKEN, fakeDevicesResponse, relabelFakeMachine } from "./fake-smartthings";
 import { cachedHealth } from "./health-cache";
 
 const API_BASE = "https://api.smartthings.com/v1/devices";
@@ -423,6 +423,41 @@ function samsungGet<S extends z.ZodType>(deviceId: string, path: "/status" | "/h
   if (!DEVICE_ID_PATTERN.test(deviceId)) return Promise.reject(new UpstreamError(404));
 
   return samsungFetch(`${API_BASE}/${deviceId}${path}`, token, schema);
+}
+
+/**
+ * `PUT /devices/{id}`: changes the name the machine has in the SmartThings app.
+ * Needs a token with the `w:devices` scope; without it Samsung answers 403.
+ */
+export async function relabelDevice(token: string, deviceId: string, label: string): Promise<void> {
+  // Never let a malformed device ID change the request path.
+  if (!DEVICE_ID_PATTERN.test(deviceId)) throw new UpstreamError(404);
+
+  if (isDemoToken(token)) {
+    if (!relabelFakeMachine(deviceId, label)) throw new UpstreamError(404);
+
+    return;
+  }
+
+  let response: Response;
+
+  try {
+    response = await fetch(`${API_BASE}/${deviceId}`, {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${token}`, Accept: "application/json", "Content-Type": "application/json" },
+      body: JSON.stringify({ label }),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+      // Never forward a device credential to a redirect destination.
+      redirect: "manual",
+      cache: "no-store",
+    });
+  } catch {
+    throw new UpstreamError(503);
+  }
+
+  if (response.status >= 300 && response.status < 400) throw new UpstreamError(502);
+
+  if (!response.ok) throw new UpstreamError(response.status, retrySeconds(response));
 }
 
 // --- Discovery --------------------------------------------------------------

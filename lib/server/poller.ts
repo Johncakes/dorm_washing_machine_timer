@@ -35,6 +35,7 @@ import {
   readAllDevices,
   readMachines,
   readingsFromSnapshots,
+  relabelDevice,
 } from "./smartthings";
 
 /**
@@ -914,6 +915,62 @@ export async function fetchMissingNames() {
       }
     }),
   );
+}
+
+/** Why a machine couldn't be renamed in SmartThings. */
+export class RelabelError extends Error {
+  constructor(readonly code: "NOT_LISTED" | "NO_WRITE_SCOPE") {
+    super(code);
+    this.name = "RelabelError";
+  }
+}
+
+/**
+ * Renames a machine in the SmartThings app (`PUT /devices/{id}`), with the first
+ * account that lists it and is allowed to: OAuth accounts first, then tokens.
+ * An account whose token lacks the `w:devices` scope gets a 403 and the next one
+ * is tried. On success every account's copy of the name is updated.
+ * Throws a RelabelError when no connected account lists the machine or none may
+ * rename it, or the UpstreamError of the last account that failed otherwise.
+ */
+export async function relabelMachine(deviceId: string, label: string, now = Date.now()) {
+  const candidates = state.accounts
+    .filter((account) => account.token !== null && lists(account, deviceId))
+    .toSorted((a, b) => Number(b.oauth !== null) - Number(a.oauth !== null));
+
+  if (candidates.length === 0) throw new RelabelError("NOT_LISTED");
+
+  let failure: UpstreamError | null = null;
+
+  for (const account of candidates) {
+    try {
+      await refreshIfDue(account, now);
+
+      const token = account.token;
+
+      if (!token) continue;
+
+      await relabelDevice(token, deviceId, label);
+    } catch (error) {
+      const upstream = error instanceof UpstreamError ? error : new UpstreamError(503);
+
+      // 403: this token may read but not rename; another account might be allowed to.
+      if (upstream.status !== 403) failure = upstream;
+
+      continue;
+    }
+
+    for (const other of state.accounts) {
+      if (!lists(other, deviceId)) continue;
+
+      other.machines = other.machines.map((machine) => (machine.deviceId === deviceId ? { ...machine, label } : machine));
+      saveAccountSafely(other);
+    }
+
+    return;
+  }
+
+  throw failure ?? new RelabelError("NO_WRITE_SCOPE");
 }
 
 /** Every washer and dryer any account found, each once, with the names of the accounts that list it. */
