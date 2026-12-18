@@ -29,7 +29,6 @@ import { ArrangeIcon, CheckIcon, CloseIcon, FeedbackIcon, PlusIcon } from "./ico
 import { SettingsButton } from "./Settings";
 import { AccountsDialog, LoginDialog } from "./admin/AdminDialogs";
 import { AddMachineDialog } from "./admin/AddMachineDialog";
-import { MachineAdmin } from "./admin/MachineAdmin";
 import type { AdminSlot, LayoutSlot, ListedMachine, MachineKind } from "@/lib/laundry/types";
 
 /** The Google Form residents send feedback with. */
@@ -275,7 +274,7 @@ export function LaundryDashboard() {
         machine={detail}
         kind={selected?.kind ?? "washer"}
         alerts={detail?.maintenance ? null : alerts}
-        adminTools={admin && selected ? <MachineAdmin kind={selected.kind} id={selected.id} onDeleted={() => setSelected(null)} /> : null}
+        admin={admin}
         onClose={() => setSelected(null)}
       />
 

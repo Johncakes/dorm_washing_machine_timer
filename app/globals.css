@@ -2029,55 +2029,51 @@ dialog#add-machine {
   cursor: not-allowed;
 }
 
-/* Admin tools at the top of a machine's pop-up. */
-.machine-admin {
+/* A machine's pop-up after 편집 (admin only). */
+.machine-edit {
   display: grid;
-  gap: 10px;
-  margin: 12px 0 16px;
-  padding: 12px;
-  border-radius: 14px;
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.machine-edit .connect-form input,
+.machine-edit .device-link {
   background: var(--bg);
 }
 
-.machine-admin-device {
-  display: flex;
-  align-items: center;
-  gap: 4px;
+.machine-edit .device-link {
+  width: 100%;
+  padding: 12px 14px;
 }
 
-.machine-admin-device .device-link {
-  flex: 1;
-  background: var(--surface);
+.machine-edit .feedback {
+  margin: 0;
 }
 
-.machine-admin-actions {
+.machine-edit-foot {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
 }
 
-.machine-admin-toggle {
-  height: 36px;
-  padding: 0 14px;
+/* 편집 at the very bottom of a machine's pop-up (admin only). */
+.detail-edit {
+  justify-content: center;
+  width: 100%;
+  margin-top: 16px;
+  padding: 12px;
   border: 0;
-  border-radius: 999px;
-  background: var(--surface);
+  border-radius: 12px;
+  background: var(--bg);
   color: var(--sub);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 700;
 }
 
-.machine-admin-toggle svg {
+.detail-edit svg {
   width: 16px;
   height: 16px;
-}
-
-.machine-admin-toggle[aria-pressed="true"] {
-  background: var(--ink);
-  color: var(--surface);
-}
-
-.machine-admin .feedback {
-  margin: 0;
 }
