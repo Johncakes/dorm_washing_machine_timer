@@ -201,3 +201,12 @@ export function CheckIcon() {
     </svg>
   );
 }
+
+/** Chevron pointing down: a list that opens below. */
+export function ChevronIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="m7 10 5 5 5-5" {...stroke} />
+    </svg>
+  );
+}
