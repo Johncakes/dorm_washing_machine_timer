@@ -783,13 +783,20 @@ button.status {
   color: var(--faint);
 }
 
-.card[data-dragging] {
-  z-index: 1;
+/* Where the held card will land. */
+.card[data-placeholder] {
+  opacity: 0.35;
+  outline: 2px dashed var(--blue);
+  outline-offset: -2px;
+}
+
+/* The held card, following the finger or mouse. */
+.card[data-overlay] {
   cursor: grabbing;
   box-shadow:
     inset 0 0 0 2px var(--blue),
-    0 10px 24px rgb(0 0 0 / 18%);
-  transform: scale(1.04);
+    0 14px 32px rgb(0 0 0 / 25%);
+  transform: scale(1.06) rotate(-2deg);
 }
 
 /* Finishing soon: the only filled card. */

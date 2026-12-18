@@ -17,6 +17,9 @@
     "gen-vapid": "node -e \"const k=require('web-push').generateVAPIDKeys();console.log('LAUNDRY_VAPID_PUBLIC_KEY='+k.publicKey+'\\nLAUNDRY_VAPID_PRIVATE_KEY='+k.privateKey)\""
   },
   "dependencies": {
+    "@dnd-kit/core": "^6.3.1",
+    "@dnd-kit/sortable": "^10.0.0",
+    "@dnd-kit/utilities": "^3.2.2",
     "@tanstack/react-query": "^5.108.4",
     "next": "^16.5.0",
     "react": "^19.3.1",

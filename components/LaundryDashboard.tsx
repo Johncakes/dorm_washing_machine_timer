@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { DndContext, DragOverlay, KeyboardSensor, MouseSensor, TouchSensor, closestCenter, useSensor, useSensors } from "@dnd-kit/core";
+import { SortableContext, rectSortingStrategy, sortableKeyboardCoordinates } from "@dnd-kit/sortable";
+import { type ReactNode, useState } from "react";
 import { useAdmin, useAdminDevices, useLayoutSave } from "@/hooks/useAdmin";
-import { useCardDrag } from "@/hooks/useCardDrag";
 import { useLiveBoard } from "@/hooks/useLiveBoard";
 import { usePushAlerts } from "@/hooks/usePushAlerts";
 import { useNow } from "@/hooks/useNow";
@@ -22,7 +23,7 @@ import {
   widestRow,
 } from "@/lib/laundry/machines";
 import { Brand } from "./Brand";
-import { MachineCard } from "./MachineCard";
+import { ArrangeOverlay, MachineCard } from "./MachineCard";
 import { MachineDetail } from "./MachineDetail";
 import { useHourCycle } from "@/hooks/useHourCycle";
 import { ArrangeIcon, CheckIcon, CloseIcon, FeedbackIcon, PlusIcon } from "./icons";
@@ -71,8 +72,6 @@ export function LaundryDashboard() {
   const [signInReturned, clearSignInReturn] = useSignInReturn();
   const [adding, setAdding] = useState<AreaName | null>(null);
   const [arranging, setArranging] = useState<Arranging | null>(null);
-  // A card moved with the keyboard keeps focus where it lands.
-  const refocus = useRef<{ kind: MachineKind; id: number } | null>(null);
 
   const warning = board.loading ? null : tokenWarning(board.tokenExpiresBy, now);
   const [selected, setSelected] = useState<{ kind: MachineKind; id: number } | null>(null);
@@ -84,15 +83,6 @@ export function LaundryDashboard() {
   const detail = selectedSlot ? slotMachine(selectedSlot, board.machines) : null;
   // Cards are sized so the longest row fits; rows with fewer machines leave space on the right.
   const columns = Math.max(MACHINES_PER_KIND, widestRow(layout));
-
-  useEffect(() => {
-    const moved = refocus.current;
-
-    if (!moved) return;
-
-    refocus.current = null;
-    document.querySelector<HTMLElement>(`.cards[data-kind="${moved.kind}"] [data-slot="${moved.id}"] .card-hit`)?.focus();
-  });
 
   // SAFETY: --cols is a custom property, which CSSProperties doesn't list; its value is a plain number.
   const boardStyle = { "--cols": columns } as React.CSSProperties;
@@ -225,43 +215,47 @@ export function LaundryDashboard() {
               {ROW_KINDS.map((kind) => (
                 <div key={kind} className="row">
                   <span className="row-label">{KIND_LABELS[kind]}</span>
-                  <CardRow kind={kind} arranging={arrangingHere} onMove={(id, index) => move(kind, id, index)}>
-                    {(dragging) =>
-                      rowSlots(layout, area.name, kind).map((slot, index, row) => {
-                        const machine = slotMachine(slot, board.machines);
+                  <CardRow
+                    kind={kind}
+                    arranging={arrangingHere}
+                    ids={rowSlots(layout, area.name, kind).map((slot) => slot.id)}
+                    onMove={(id, index) => move(kind, id, index)}
+                    overlay={(id) => {
+                      const slot = layout.find((s) => s.kind === kind && s.id === id);
 
-                        return (
-                          <MachineCard
-                            key={slot.id}
-                            machine={machine}
-                            kind={kind}
-                            alert={
-                              slot.maintenance
-                                ? null
-                                : cardBell(alerts.support, alerts.waiting.has(machineKey({ kind, id: slot.id })), machine.status)
-                            }
-                            onOpen={() => {
-                              setSelected({ kind, id: slot.id });
-                              track("machine-open", { kind, area: area.name, status: machine.status });
-                            }}
-                            arrange={
-                              arrangingHere
-                                ? {
-                                    caption: deviceCaption(arranging?.slots ?? [], slot, devices.data?.smartThings ?? []),
-                                    dragging: dragging === slot.id,
-                                    onMove: (step) => {
-                                      if (index + step < 0 || index + step >= row.length) return;
+                      return slot ? (
+                        <ArrangeOverlay
+                          machine={slotMachine(slot, board.machines)}
+                          caption={deviceCaption(arranging?.slots ?? [], slot, devices.data?.smartThings ?? [])}
+                        />
+                      ) : null;
+                    }}
+                  >
+                    {rowSlots(layout, area.name, kind).map((slot) => {
+                      const machine = slotMachine(slot, board.machines);
 
-                                      refocus.current = { kind, id: slot.id };
-                                      move(kind, slot.id, index + step);
-                                    },
-                                  }
-                                : undefined
-                            }
-                          />
-                        );
-                      })
-                    }
+                      return (
+                        <MachineCard
+                          key={slot.id}
+                          machine={machine}
+                          kind={kind}
+                          alert={
+                            slot.maintenance
+                              ? null
+                              : cardBell(alerts.support, alerts.waiting.has(machineKey({ kind, id: slot.id })), machine.status)
+                          }
+                          onOpen={() => {
+                            setSelected({ kind, id: slot.id });
+                            track("machine-open", { kind, area: area.name, status: machine.status });
+                          }}
+                          arrange={
+                            arrangingHere
+                              ? { caption: deviceCaption(arranging?.slots ?? [], slot, devices.data?.smartThings ?? []) }
+                              : undefined
+                          }
+                        />
+                      );
+                    })}
                   </CardRow>
                 </div>
               ))}
@@ -304,17 +298,59 @@ interface CardRowProps {
   kind: MachineKind;
   /** Its area is being put in order: the cards can be dragged along the row. */
   arranging: boolean;
+  /** The row's slots, in order. */
+  ids: number[];
+  /** A card was dropped at `index` of the row. */
   onMove: (id: number, index: number) => void;
-  children: (dragging: number | null) => React.ReactNode;
+  /** The card that follows the finger while `id` is dragged. */
+  overlay: (id: number) => ReactNode;
+  children: ReactNode;
 }
 
-/** One row's cards. */
-function CardRow({ kind, arranging, onMove, children }: CardRowProps) {
-  const drag = useCardDrag(arranging, onMove);
+/** Screen-reader instructions for picking up a card. */
+const DRAG_INSTRUCTIONS = { draggable: "스페이스로 들고, 화살표로 옮기고, 스페이스로 놓아요. Esc로 취소해요." };
+
+/**
+ * One row's cards. While its area is put in order (dnd-kit), a card held by mouse,
+ * finger or keyboard follows the pointer as a lifted copy, a faded card shows where it
+ * will land, and the others make room. The new order is kept when it is dropped.
+ */
+function CardRow({ kind, arranging, ids, onMove, overlay, children }: CardRowProps) {
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(TouchSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+
+  const [active, setActive] = useState<number | null>(null);
+
+  const list = (
+    <ol className="cards" data-kind={kind}>
+      {children}
+    </ol>
+  );
+
+  if (!arranging) return list;
 
   return (
-    <ol className="cards" data-kind={kind} {...drag.handlers}>
-      {children(drag.dragging)}
-    </ol>
+    <DndContext
+      sensors={sensors}
+      collisionDetection={closestCenter}
+      accessibility={{ screenReaderInstructions: DRAG_INSTRUCTIONS }}
+      onDragStart={(event) => setActive(Number(event.active.id))}
+      onDragCancel={() => setActive(null)}
+      onDragEnd={(event) => {
+        setActive(null);
+
+        const over = event.over ? ids.indexOf(Number(event.over.id)) : -1;
+
+        if (over !== -1) onMove(Number(event.active.id), over);
+      }}
+    >
+      <SortableContext items={ids} strategy={rectSortingStrategy}>
+        {list}
+      </SortableContext>
+      <DragOverlay>{active !== null ? overlay(active) : null}</DragOverlay>
+    </DndContext>
   );
 }

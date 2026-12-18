@@ -1,3 +1,7 @@
+"use client";
+
+import { useSortable } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 import {
   MAINTENANCE_LABEL,
   elapsedFraction,
@@ -23,10 +27,10 @@ interface MachineCardProps {
   /** Opens the machine's detail pop-up. */
   onOpen: () => void;
   /**
-   * The admin is putting the row in order: the card is dragged instead of opened, shows
-   * `caption` (the SmartThings name) in place of its status word, and arrow keys move it.
+   * The admin is putting the row in order: the card is dragged instead of opened, and
+   * shows `caption` (the SmartThings name) in place of its status word.
    */
-  arrange?: { caption: string; dragging: boolean; onMove: (step: -1 | 1) => void };
+  arrange?: { caption: string };
 }
 
 /**
@@ -140,16 +144,10 @@ function MaintenanceCard({ machine, kind, onOpen }: Omit<MachineCardProps, "aler
   );
 }
 
-/**
- * A card while its row is put in order: its number, a grip feel, and the SmartThings
- * machine it reads, so the admin can tell which is which. Dragged with the pointer
- * (the row handles that) or moved with the arrow keys.
- */
-function ArrangeCard({ machine, kind, arrange }: Required<Pick<MachineCardProps, "machine" | "kind" | "arrange">>) {
-  const label = machineLabel(machine, kind);
-
+/** A card while its row is put in order: its number, arrows, and the SmartThings machine it reads. */
+function ArrangeFace({ machine, caption }: ArrangeFaceProps) {
   return (
-    <li className="card" data-slot={machine.id} data-arrange data-dragging={arrange.dragging || undefined} title={arrange.caption}>
+    <>
       <span className="card-head">
         <span className="card-id">
           <span className="card-number">{machine.name ?? machine.id}</span>
@@ -160,23 +158,47 @@ function ArrangeCard({ machine, kind, arrange }: Required<Pick<MachineCardProps,
         <span className="card-unlink card-grip">
           <ArrangeIcon />
         </span>
-        <span className="card-word">{arrange.caption}</span>
+        <span className="card-word">{caption}</span>
       </span>
+    </>
+  );
+}
 
-      <button
-        type="button"
-        className="card-hit"
-        aria-label={`${label}, ${arrange.caption}. 좌우 화살표로 순서 바꾸기`}
-        onKeyDown={(event) => {
-          const step =
-            event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : 0;
+interface ArrangeFaceProps {
+  machine: Machine;
+  caption: string;
+}
 
-          if (step === 0) return;
+/**
+ * A card while its row is put in order (inside dnd-kit's sortable list): held by mouse,
+ * finger or keyboard instead of opened. While it is held it stays faded where it will
+ * land, and `ArrangeOverlay` follows the pointer.
+ */
+function ArrangeCard({ machine, kind, arrange }: Required<Pick<MachineCardProps, "machine" | "kind" | "arrange">>) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: machine.id });
+  const label = machineLabel(machine, kind);
 
-          event.preventDefault();
-          arrange.onMove(step);
-        }}
-      />
+  return (
+    <li
+      ref={setNodeRef}
+      className="card"
+      data-slot={machine.id}
+      data-arrange
+      data-placeholder={isDragging || undefined}
+      title={arrange.caption}
+      style={{ transform: CSS.Translate.toString(transform), transition }}
+    >
+      <ArrangeFace machine={machine} caption={arrange.caption} />
+      <button type="button" className="card-hit" {...attributes} {...listeners} aria-label={`${label}, ${arrange.caption}. 순서 바꾸기`} />
     </li>
+  );
+}
+
+/** The lifted copy of a held card that follows the pointer. */
+export function ArrangeOverlay({ machine, caption }: ArrangeFaceProps) {
+  return (
+    <div className="card" data-arrange data-overlay aria-hidden="true">
+      <ArrangeFace machine={machine} caption={caption} />
+    </div>
   );
 }
