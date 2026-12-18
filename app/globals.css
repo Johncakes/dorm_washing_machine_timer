@@ -2039,6 +2039,8 @@ dialog#add-machine {
 /* A machine's pop-up after 편집 (admin only). */
 .machine-edit {
   display: grid;
+  /* minmax(0, …): the name field must not stretch the pop-up past its width. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
 }
 
@@ -2058,6 +2060,7 @@ dialog#add-machine {
 
 .machine-edit-name {
   flex: 1;
+  width: 0;
   min-width: 0;
   padding: 8px 12px;
   border: 0;
