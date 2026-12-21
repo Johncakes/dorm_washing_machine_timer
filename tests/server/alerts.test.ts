@@ -13,7 +13,6 @@ import {
   removeAdminBrowser,
 } from "@/lib/server/alerts";
 import { openDatabase } from "@/lib/server/db";
-import { clearHealthCache } from "@/lib/server/health-cache";
 import { adoptToken, pollOnce, resetPoller, usePollerDatabase, usePushSender } from "@/lib/server/poller";
 import type { PushSender } from "@/lib/server/push";
 import { SESSION_KEY, SESSION_MACHINES, TOKEN, healthySamsung, mockSamsung } from "../helpers";
@@ -39,7 +38,6 @@ let db: DatabaseSync;
 
 beforeEach(() => {
   vi.stubEnv("LAUNDRY_SESSION_KEY", SESSION_KEY);
-  clearHealthCache();
   resetPoller();
   db = openDatabase(":memory:");
   usePollerDatabase(db);
