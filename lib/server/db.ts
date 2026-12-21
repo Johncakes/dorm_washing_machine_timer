@@ -20,6 +20,7 @@ import { z } from "zod";
  *   name, order, maintenance flag and the SmartThings device it reads.
  * - `accounts` lists the SmartThings accounts the server reads with: a name, the
  *   encrypted token (null once it expired), and the machines it found.
+ * - `admin_push` lists the browsers the admin turned alerts on in (Offline, expired token).
  */
 const MIGRATIONS = [
   `
@@ -114,6 +115,14 @@ const MIGRATIONS = [
   // Accounts connected by signing in to Samsung keep their refresh token and installed-app id here, encrypted.
   `
   ALTER TABLE accounts ADD COLUMN oauth TEXT;
+  `,
+  `
+  CREATE TABLE admin_push (
+    endpoint    TEXT PRIMARY KEY,
+    p256dh      TEXT NOT NULL,
+    auth        TEXT NOT NULL,
+    created_at  TEXT NOT NULL
+  ) WITHOUT ROWID;
   `,
 ];
 

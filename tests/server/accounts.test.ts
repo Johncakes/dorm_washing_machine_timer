@@ -80,7 +80,7 @@ afterEach(() => {
 describe("accounts migration", () => {
   it("moves a token kept in meta into account 1", () => {
     const old = openDatabase(":memory:");
-    old.exec("DROP TABLE accounts; PRAGMA user_version = 3;");
+    old.exec("DROP TABLE accounts; DROP TABLE admin_push; PRAGMA user_version = 3;");
     writeMeta(old, "token", "sealed-token");
     writeMeta(old, "token_set_at", "2026-12-01T00:00:00.000Z");
     writeMeta(old, "smartthings", JSON.stringify([{ kind: "washer", deviceId: WASHER_1, label: "Washer 1" }]));
@@ -102,7 +102,7 @@ describe("accounts migration", () => {
 
   it("adds no account when no token was ever connected", () => {
     const old = openDatabase(":memory:");
-    old.exec("DROP TABLE accounts; PRAGMA user_version = 3;");
+    old.exec("DROP TABLE accounts; DROP TABLE admin_push; PRAGMA user_version = 3;");
 
     migrate(old);
 

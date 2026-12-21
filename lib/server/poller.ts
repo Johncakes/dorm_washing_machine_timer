@@ -23,7 +23,28 @@ import { autoLink, polledDevices, publicSlot, readLayout, seedLayout, unlinkedLa
 import { serverKey } from "./guard";
 import { readUsageLog } from "./cycles";
 import { type Extension, applyExtensions, machineKey, timeIncreases } from "./extensions";
-import { type PushSender, type TimeIncrease, claimFinished, deliver, increaseJobs, vapidConfig, webPushSender } from "./push";
+import {
+  EXPIRY_WARNING_MS,
+  LiveWatch,
+  type LostToken,
+  REFRESH_ALERT_AFTER_MS,
+  alertAdmin,
+  backLivePayload,
+  expiringPayload,
+  lostTokenPayload,
+  offlinePayload,
+  refreshFailingPayload,
+} from "./alerts";
+import {
+  type PushPayload,
+  type PushSender,
+  type TimeIncrease,
+  claimFinished,
+  deliver,
+  increaseJobs,
+  vapidConfig,
+  webPushSender,
+} from "./push";
 import { type OutageReason, currentOutage, endOutage, knownMachines, pruneLog, recordReadings, startOutage } from "./recorder";
 import { etagOf } from "./responses";
 import { type Grant, type WebhookEvent, oauthConfig, refreshGrant, subscribeToMachines } from "./oauth";
@@ -125,6 +146,12 @@ interface PollerState {
   liveMemo: { key: string; snapshot: LiveSnapshot } | null;
   /** When a webhook event or target confirmation last arrived (ms), null for never: until then events can't be relied on. */
   webhookSeenAt: number | null;
+  /** Whether the dashboard is Live, for the admin's Offline alert. */
+  liveWatch: LiveWatch;
+  /** Per account: the token its expiry warning went out for. */
+  expiryWarned: Map<number, string>;
+  /** Per account: since when renewing its Samsung sign-in keeps failing (ms), and whether the admin was told. */
+  refreshFailing: Map<number, { since: number; alerted: boolean }>;
 }
 
 declare global {
@@ -144,6 +171,9 @@ const state: PollerState = (globalThis.__laundryPoller ??= {
   prunedAt: 0,
   liveMemo: null,
   webhookSeenAt: null,
+  liveWatch: new LiveWatch(),
+  expiryWarned: new Map(),
+  refreshFailing: new Map(),
 });
 
 /** The configured key, or null. A temporary per-process key is useless after a restart, so the token isn't stored with one. */
@@ -278,8 +308,11 @@ function plan(now: number): PollPlan {
 /** The machines the poller reads right now, across all accounts. */
 const polled = (now = Date.now()): DeviceEntry[] => plan(now).groups.flatMap((group) => group.devices);
 
-/** Drops an account's token after Samsung refused it. With no token left anywhere, the dashboard goes Offline. */
-function forgetToken(account: Account, reason: OutageReason) {
+/** Drops an account's token after Samsung refused it, and tells the admin. With no token left anywhere, the dashboard goes Offline. */
+function forgetToken(account: Account, reason: OutageReason, why: LostToken = account.oauth ? "login" : "token") {
+  if (account.token !== null) notifyAdmin(lostTokenPayload(account, why));
+
+  state.refreshFailing.delete(account.id);
   account.token = null;
   account.tokenSetAt = null;
   Object.assign(account, oauthFields(null));
@@ -323,7 +356,12 @@ async function refreshIfDue(account: Account, now: number, force = false) {
 
   account.refreshing ??= (async () => {
     try {
-      const { accessToken, ...rest } = await refreshGrant(config, oauth.refreshToken, now);
+      const { accessToken, ...rest } = await refreshGrant(config, oauth.refreshToken, now).catch((error) => {
+        noteRefreshFailure(account, error instanceof UpstreamError ? error.status : 503, now);
+        throw error;
+      });
+
+      state.refreshFailing.delete(account.id);
 
       account.token = accessToken;
       account.tokenSetAt = new Date(now).toISOString();
@@ -337,6 +375,24 @@ async function refreshIfDue(account: Account, now: number, force = false) {
   })();
 
   await account.refreshing;
+}
+
+/**
+ * Counts a failed renewal. A refusal needs no alert here: the token is dropped and
+ * that alerts. Anything else (Samsung down, a timeout) is retried every poll, so the
+ * admin hears about it only once it has kept failing for a while.
+ */
+function noteRefreshFailure(account: Account, status: number, now: number) {
+  if (status === 401) return;
+
+  const failing = state.refreshFailing.get(account.id) ?? { since: now, alerted: false };
+
+  state.refreshFailing.set(account.id, failing);
+
+  if (failing.alerted || now - failing.since < REFRESH_ALERT_AFTER_MS) return;
+
+  failing.alerted = true;
+  notifyAdmin(refreshFailingPayload(account));
 }
 
 /** How long an OAuth account's reread is trusted before the next one. */
@@ -411,8 +467,14 @@ function carriedStates(devices: readonly DeviceEntry[], now: number): LiveMachin
   );
 }
 
-/** One poll. Skipped while a previous one is still running. Each account's machines are read with its own token, in parallel. */
+/** One poll, then the admin alerts that depend on it. */
 export async function pollOnce(now = Date.now()) {
+  await poll(now);
+  watchForAlerts(now);
+}
+
+/** One poll. Skipped while a previous one is still running. Each account's machines are read with its own token, in parallel. */
+async function poll(now: number) {
   if (state.busy) return;
 
   const at = new Date(now).toISOString();
@@ -519,6 +581,42 @@ function notifySubscribers(states: readonly LiveMachineState[], increases: reado
 
     if (jobs.length > 0) void deliver(jobs, send);
   });
+}
+
+/** Sends an admin alert in the background, when push is set up and the log is open. */
+function notifyAdmin(payload: PushPayload) {
+  const config = vapidConfig();
+  const send = state.pushSender ?? (config ? webPushSender(config) : null);
+  const db = state.db;
+
+  if (!send || !db) return;
+
+  void alertAdmin(db, payload, send).catch((error) => console.error("[laundry] admin alert failed:", error));
+}
+
+/** Tells the admin when the dashboard has been Offline a while or is back, and when a pasted token is about to run out. */
+function watchForAlerts(now: number) {
+  const change = state.liveWatch.observe(usableLatest(now) !== null, now);
+
+  if (change === "live") notifyAdmin(backLivePayload());
+
+  if (change === "offline") {
+    let reason: string | null = null;
+
+    logSafely((db) => (reason = currentOutage(db)?.reason ?? null));
+    notifyAdmin(offlinePayload(reason));
+  }
+
+  for (const account of state.accounts) {
+    if (account.oauth || !account.token || !account.tokenSetAt) continue;
+
+    const left = Date.parse(account.tokenSetAt) + TOKEN_LIFETIME_MS - now;
+
+    if (left > EXPIRY_WARNING_MS || state.expiryWarned.get(account.id) === account.tokenSetAt) continue;
+
+    state.expiryWarned.set(account.id, account.tokenSetAt);
+    notifyAdmin(expiringPayload(account, Math.floor(left / 60_000)));
+  }
 }
 
 /** A machine a token found: its automatic number from `numberMachines`, if it got one, and its SmartThings name. */
@@ -1093,6 +1191,9 @@ export function resetPoller() {
     prunedAt: 0,
     liveMemo: null,
     webhookSeenAt: null,
+    liveWatch: new LiveWatch(),
+    expiryWarned: new Map(),
+    refreshFailing: new Map(),
   });
 }
 
@@ -1145,7 +1246,7 @@ export function applyWebhookEvents(
   for (const id of removed) {
     const account = state.accounts.find((candidate) => candidate.oauth?.installedAppId === id);
 
-    if (account) forgetToken(account, "token_expired");
+    if (account) forgetToken(account, "token_expired", "removed");
   }
 
   const accounts = state.accounts.filter(

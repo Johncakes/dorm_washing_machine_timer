@@ -3,8 +3,9 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect } from "react";
 import { useAdmin } from "@/hooks/useAdmin";
+import { useAdminAlerts } from "@/hooks/useAdminAlerts";
 import { adminStatusQuery, isNotAdmin, queryKeys } from "@/lib/laundry/queries";
-import { CloseIcon, SignOutIcon } from "../icons";
+import { BellIcon, CloseIcon, SignOutIcon } from "../icons";
 import { Modal } from "../Modal";
 import { LoginForm } from "./LoginForm";
 import { TokenPanel } from "./TokenPanel";
@@ -45,6 +46,7 @@ export function AccountsDialog({ open, onClose }: DialogProps) {
 function Accounts({ onClose }: { onClose: () => void }) {
   const queryClient = useQueryClient();
   const { signedOut, signOut } = useAdmin();
+  const alerts = useAdminAlerts();
   // Refreshed every 30 seconds while open (see `adminStatusQuery`).
   const status = useQuery(adminStatusQuery());
   const notAdmin = isNotAdmin(status.error);
@@ -81,7 +83,19 @@ function Accounts({ onClose }: { onClose: () => void }) {
       {status.isPending && <p className="panel-note">불러오는 중…</p>}
       {status.data && <TokenPanel poller={status.data} onChanged={reload} embedded />}
 
+      {alerts.error && (
+        <p className="notice" role="status">
+          {alerts.error}
+        </p>
+      )}
+
       <div className="accounts-foot">
+        {alerts.supported && (
+          <button type="button" className="bar-button" aria-pressed={alerts.on} disabled={alerts.busy} onClick={alerts.toggle}>
+            <BellIcon filled={alerts.on} />
+            알림
+          </button>
+        )}
         <button
           type="button"
           className="bar-button"

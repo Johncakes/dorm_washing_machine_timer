@@ -25,6 +25,8 @@ import type {
   OutageSchema,
   PollerStatusSchema,
   PushConfigResponseSchema,
+  AdminPushRequestSchema,
+  AdminPushStateResponseSchema,
   PushMachineSchema,
   PushRequestSchema,
   PushStateResponseSchema,
@@ -122,5 +124,9 @@ export type PushRequest = z.infer<typeof PushRequestSchema>;
 export type PushStateResponse = z.infer<typeof PushStateResponseSchema>;
 
 export type PushConfigResponse = z.infer<typeof PushConfigResponseSchema>;
+
+export type AdminPushRequest = z.infer<typeof AdminPushRequestSchema>;
+
+export type AdminPushStateResponse = z.infer<typeof AdminPushStateResponseSchema>;
 
 export const POLL_INTERVAL_MS = 10_000;

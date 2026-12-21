@@ -5,6 +5,7 @@
 import type { z } from "zod";
 import {
   AdminDevicesResponseSchema,
+  AdminPushStateResponseSchema,
   AdminSessionResponseSchema,
   ApiErrorSchema,
   LiveResponseSchema,
@@ -17,6 +18,7 @@ import type {
   AccountRemove,
   AccountRename,
   AdminDevicesRequest,
+  AdminPushRequest,
   DeviceRelabel,
   ApiError,
   LiveResponse,
@@ -79,7 +81,15 @@ async function read<S extends z.ZodType>(response: Response, schema: S): Promise
   return body.success ? { ok: true, data: body.data } : { ok: false, error: BAD_RESPONSE };
 }
 
-type Payload = LoginRequest | TokenRequest | AccountRename | AccountRemove | DeviceRelabel | PushRequest | Record<string, never>;
+type Payload =
+  | LoginRequest
+  | TokenRequest
+  | AccountRename
+  | AccountRemove
+  | DeviceRelabel
+  | PushRequest
+  | AdminPushRequest
+  | Record<string, never>;
 
 const sendJson = (method: "POST" | "PATCH" | "DELETE", payload: Payload): RequestInit => ({
   method,
@@ -137,6 +147,7 @@ export const adminApi = {
   renameAccount: (body: AccountRename) => request("admin/token", PollerStatusSchema, sendJson("PATCH", body)),
   removeAccount: (body: AccountRemove) => request("admin/token", PollerStatusSchema, sendJson("DELETE", body)),
   status: () => request("admin/status", PollerStatusSchema),
+  push: (body: AdminPushRequest) => request("admin/push", AdminPushStateResponseSchema, postJson(body)),
   devices: () => request("admin/devices", AdminDevicesResponseSchema),
   /** Renames a machine in the SmartThings app. */
   relabelDevice: (body: DeviceRelabel) => request("admin/devices", AdminDevicesResponseSchema, sendJson("PATCH", body)),

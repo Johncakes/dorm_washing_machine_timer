@@ -314,6 +314,21 @@ export const PushStateResponseSchema = z.object({
   waiting: z.array(PushMachineSchema),
 });
 
+/**
+ * `POST /api/admin/push`: "subscribe" sends this browser every admin alert (Offline,
+ * expired token, failed Samsung sign-in renewal), "cancel" stops them, "status" only reads.
+ */
+export const AdminPushRequestSchema = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("subscribe"), subscription: PushSubscriptionSchema }),
+  z.object({ action: z.literal("cancel"), endpoint: PushSubscriptionSchema.shape.endpoint }),
+  z.object({ action: z.literal("status"), endpoint: PushSubscriptionSchema.shape.endpoint }),
+]);
+
+export const AdminPushStateResponseSchema = z.object({
+  /** This browser gets the admin alerts. */
+  on: z.boolean(),
+});
+
 /** `GET /api/laundry/push`: the server's VAPID public key, or null when push isn't set up. */
 export const PushConfigResponseSchema = z.object({
   publicKey: z.string().nullable(),

@@ -25,24 +25,24 @@ const SW_PATH = "/sw.js";
 const NONE: ReadonlySet<string> = new Set();
 
 /** A failure whose message is shown as it is. */
-class AlertError extends Error {}
+export class AlertError extends Error {}
 
-const GENERIC_ERROR = "알림을 설정하지 못했어요. 잠시 후 다시 시도해 주세요.";
+export const GENERIC_ERROR = "알림을 설정하지 못했어요. 잠시 후 다시 시도해 주세요.";
 
-async function registration(): Promise<ServiceWorkerRegistration> {
+export async function registration(): Promise<ServiceWorkerRegistration> {
   await navigator.serviceWorker.register(SW_PATH, { scope: "/", updateViaCache: "none" });
 
   return navigator.serviceWorker.ready;
 }
 
 /** This browser's push subscription as JSON, or null if it has none. */
-async function currentSubscription(): Promise<PushSubscription | null> {
+export async function currentSubscription(): Promise<PushSubscription | null> {
   const existing = await navigator.serviceWorker.getRegistration(SW_PATH);
 
   return existing ? existing.pushManager.getSubscription() : null;
 }
 
-function subscriptionJson(subscription: PushSubscription): PushSubscriptionJson | null {
+export function subscriptionJson(subscription: PushSubscription): PushSubscriptionJson | null {
   const json = subscription.toJSON();
   const p256dh = json.keys?.p256dh;
   const auth = json.keys?.auth;
@@ -68,6 +68,13 @@ async function toggleAlert(machine: PushMachine, waiting: ReadonlySet<string>): 
   if (waiting.has(machineKey(machine)) && existing)
     return (await unwrap(pushApi.send({ action: "cancel", endpoint: existing.endpoint, machine }))).waiting;
 
+  const json = await subscribeBrowser();
+
+  return (await unwrap(pushApi.send({ action: "subscribe", subscription: json, machine }))).waiting;
+}
+
+/** Asks for notification permission and returns this browser's push subscription, making one if needed. */
+export async function subscribeBrowser(): Promise<PushSubscriptionJson> {
   if ((await Notification.requestPermission()) !== "granted")
     throw new AlertError("알림이 꺼져 있어요. 브라우저 설정에서 이 사이트의 알림을 허용해 주세요.");
 
@@ -85,7 +92,7 @@ async function toggleAlert(machine: PushMachine, waiting: ReadonlySet<string>): 
 
   if (!json) throw new AlertError("이 브라우저의 알림 정보를 읽지 못했어요.");
 
-  return (await unwrap(pushApi.send({ action: "subscribe", subscription: json, machine }))).waiting;
+  return json;
 }
 
 const subscribeNever = () => () => {};
