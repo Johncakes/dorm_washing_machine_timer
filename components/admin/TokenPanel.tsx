@@ -41,6 +41,7 @@ const SIGN_IN_RESULTS = {
     message: "연결 시간이 지났어요. 다시 시도해 주세요.",
     success: false,
   },
+  scope: { message: "SmartThings 앱 권한 설정이 맞지 않아요", success: false },
   setup: { message: "서버에 SmartThings 앱 설정이 없어요", success: false },
   "no-machines": {
     message: "이 계정에서 세탁기나 건조기를 찾지 못했어요",

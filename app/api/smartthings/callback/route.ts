@@ -35,7 +35,15 @@ export async function GET(request: Request) {
 
   const code = params.get("code");
 
-  if (!code) return back(request, ctx.secure, "denied", signIn.from);
+  if (!code) {
+    // Samsung says why in `error`: access_denied when the admin pressed cancel, invalid_scope when
+    // the app in the developer console doesn't list a scope we ask for (OAUTH_SCOPES).
+    const reason = params.get("error");
+
+    console.error("[laundry] SmartThings sign-in came back without a code:", reason, params.get("error_description"));
+
+    return back(request, ctx.secure, reason === "invalid_scope" ? "scope" : "denied", signIn.from);
+  }
 
   const config = oauthConfig();
 
