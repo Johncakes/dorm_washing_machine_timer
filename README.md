@@ -32,7 +32,7 @@ npm run gen-key > .env.local   # 암호화 키 생성 (최초 1회)
 npm run dev                    # http://localhost:3000
 ```
 
-- `/admin`에 로그인해 SmartThings 토큰을 연결합니다. 토큰은 24시간마다 새로 연결해야 합니다.
+- 대시보드에서 관리자로 로그인한 뒤 SmartThings 계정 창의 "계정 추가"로 Samsung 계정에 로그인합니다. 서버에 `LAUNDRY_ST_CLIENT_ID`/`LAUNDRY_ST_CLIENT_SECRET`이 있어야 합니다. 토큰을 직접 붙여 넣는 방식은 없어졌습니다.
 - `.env.local`에 키가 없으면 임시 키를 사용하므로 서버를 재시작하면 토큰을 다시 연결해야 합니다.
 - 운영 빌드: `npm run build && npm start`
 - 검사: `npm test`, `npm run lint` (oxlint), `npm run format:check` (oxfmt), `npm run typecheck` (TypeScript 7)

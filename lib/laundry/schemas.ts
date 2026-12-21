@@ -137,16 +137,6 @@ export const AccountIdSchema = z.number().int().min(1);
 
 export const AccountNameSchema = z.string().trim().min(1).max(MAX_ACCOUNT_NAME_LENGTH);
 
-/**
- * `POST /api/admin/token`: a SmartThings personal access token for the poller.
- * With `accountId`, it renews that account's token; without, it adds an account.
- */
-export const TokenRequestSchema = z.object({
-  token: z.string(),
-  accountId: AccountIdSchema.optional(),
-  name: AccountNameSchema.optional(),
-});
-
 /** `PATCH /api/admin/token`: renames an account. */
 export const AccountRenameSchema = z.object({
   accountId: AccountIdSchema,

@@ -3,12 +3,8 @@ import { z } from "zod";
 import type { LiveMachineState, MachineKind, MachineStatus, SmartThingsMachine } from "@/lib/laundry/types";
 import { MACHINES_PER_KIND } from "@/lib/laundry/machines";
 import { DEVICE_ID_PATTERN, type DeviceEntry } from "./devices";
-import { DEMO_TOKEN, fakeDevicesResponse, relabelFakeMachine } from "./fake-smartthings";
 
 const API_BASE = "https://api.smartthings.com/v1/devices";
-
-/** The pretend-machines token, accepted only outside production builds. */
-export const isDemoToken = (token: string) => process.env.NODE_ENV !== "production" && token === DEMO_TOKEN;
 
 const TIMEOUT_MS = 8_000;
 
@@ -378,14 +374,6 @@ async function samsungFetch<S extends z.ZodType>(url: string, token: string, sch
   // Only ever send the token to the devices API.
   if (url !== API_BASE && !url.startsWith(`${API_BASE}/`) && !url.startsWith(`${API_BASE}?`)) throw new UpstreamError(502);
 
-  if (isDemoToken(token)) {
-    const fake = fakeDevicesResponse(url.slice(API_BASE.length));
-
-    if (fake === null) throw new UpstreamError(404);
-
-    return schema.parse(fake);
-  }
-
   let response: Response;
 
   try {
@@ -423,12 +411,6 @@ async function samsungFetch<S extends z.ZodType>(url: string, token: string, sch
 export async function relabelDevice(token: string, deviceId: string, label: string): Promise<void> {
   // Never let a malformed device ID change the request path.
   if (!DEVICE_ID_PATTERN.test(deviceId)) throw new UpstreamError(404);
-
-  if (isDemoToken(token)) {
-    if (!relabelFakeMachine(deviceId, label)) throw new UpstreamError(404);
-
-    return;
-  }
 
   let response: Response;
 

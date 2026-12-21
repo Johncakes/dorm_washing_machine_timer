@@ -25,7 +25,6 @@ import type {
   LoginRequest,
   MachineKind,
   PushRequest,
-  TokenRequest,
 } from "./types";
 
 const TIMEOUT_MS = 18_000;
@@ -81,15 +80,7 @@ async function read<S extends z.ZodType>(response: Response, schema: S): Promise
   return body.success ? { ok: true, data: body.data } : { ok: false, error: BAD_RESPONSE };
 }
 
-type Payload =
-  | LoginRequest
-  | TokenRequest
-  | AccountRename
-  | AccountRemove
-  | DeviceRelabel
-  | PushRequest
-  | AdminPushRequest
-  | Record<string, never>;
+type Payload = LoginRequest | AccountRename | AccountRemove | DeviceRelabel | PushRequest | AdminPushRequest | Record<string, never>;
 
 const sendJson = (method: "POST" | "PATCH" | "DELETE", payload: Payload): RequestInit => ({
   method,
@@ -142,8 +133,6 @@ export const adminApi = {
   session: () => request("admin/session", AdminSessionResponseSchema),
   login: (user: string, password: string) => request("admin/login", AdminSessionResponseSchema, postJson({ user, password })),
   logout: () => request("admin/logout", AdminSessionResponseSchema, postJson({})),
-  /** Renews an account's token, or adds an account when `accountId` is left out. */
-  connectToken: (body: TokenRequest) => request("admin/token", PollerStatusSchema, postJson(body)),
   renameAccount: (body: AccountRename) => request("admin/token", PollerStatusSchema, sendJson("PATCH", body)),
   removeAccount: (body: AccountRemove) => request("admin/token", PollerStatusSchema, sendJson("DELETE", body)),
   status: () => request("admin/status", PollerStatusSchema),

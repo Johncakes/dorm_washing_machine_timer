@@ -1,20 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { POST as login } from "@/app/api/admin/login/route";
-import { DELETE as removeAccount, PATCH as renameAccount, POST as connectToken } from "@/app/api/admin/token/route";
+import { DELETE as removeAccount, PATCH as renameAccount } from "@/app/api/admin/token/route";
 import { openDatabase } from "@/lib/server/db";
 import { resetThrottle } from "@/lib/server/admin";
-import { resetPoller, usePollerDatabase } from "@/lib/server/poller";
+import { adoptToken, resetPoller, usePollerDatabase } from "@/lib/server/poller";
 import { MAX_ACCOUNTS } from "@/lib/laundry/schemas";
-import type { TokenRequest } from "@/lib/laundry/types";
-import { SESSION_KEY, TOKEN, apiRequest, cookiePair, healthySamsung, noSamsung } from "../helpers";
+import { SESSION_KEY, SESSION_MACHINES, TOKEN, apiRequest, cookiePair, healthySamsung, noSamsung } from "../helpers";
 
 const ADMIN = { user: "admin", password: "correct horse battery" };
 
 const adminCookie = async () =>
   cookiePair((await login(apiRequest("admin/login", { method: "POST", body: ADMIN }))).headers.get("set-cookie"));
 
-const connect = (cookie: string, body: Omit<TokenRequest, "token">) =>
-  connectToken(apiRequest("admin/token", { method: "POST", body: { token: TOKEN, ...body }, cookie }));
+const connect = (options: Parameters<typeof adoptToken>[3] = {}) => adoptToken(TOKEN, SESSION_MACHINES, [], options);
 
 beforeEach(() => {
   vi.stubEnv("LAUNDRY_SESSION_KEY", SESSION_KEY);
@@ -26,39 +24,28 @@ beforeEach(() => {
 });
 
 describe("SmartThings accounts", () => {
-  it("adds an account per token without an id, and renews one with an id", async () => {
-    const cookie = await adminCookie();
+  it("adds an account without an id, and renews one with an id", async () => {
     healthySamsung();
 
-    const first = await (await connect(cookie, { name: "다산" })).json();
-    expect(first.accounts).toMatchObject([{ id: 1, name: "다산", state: "connected", foundCount: 1 }]);
-
-    const second = await (await connect(cookie, {})).json();
-    expect(second.accounts.map((account: { name: string }) => account.name)).toEqual(["다산", "계정 2"]);
-
-    const renewed = await (await connect(cookie, { accountId: 1 })).json();
-    expect(renewed.accounts).toHaveLength(2);
+    expect(await connect({ name: "다산" })).toBe(1);
+    expect(await connect()).toBe(2);
+    expect(await connect({ accountId: 1 })).toBe(1);
   });
 
   it("refuses an account that doesn't exist and more than the maximum", async () => {
-    const cookie = await adminCookie();
     healthySamsung();
 
-    const missing = await connect(cookie, { accountId: 9 });
-    expect(missing.status).toBe(404);
-    expect((await missing.json()).code).toBe("NO_ACCOUNT");
+    await expect(connect({ accountId: 9 })).rejects.toMatchObject({ code: "NO_ACCOUNT" });
 
-    for (let i = 0; i < MAX_ACCOUNTS; i++) expect((await connect(cookie, {})).status).toBe(200);
+    for (let i = 0; i < MAX_ACCOUNTS; i++) await connect();
 
-    const tooMany = await connect(cookie, {});
-    expect(tooMany.status).toBe(400);
-    expect((await tooMany.json()).code).toBe("TOO_MANY_ACCOUNTS");
+    await expect(connect()).rejects.toMatchObject({ code: "TOO_MANY_ACCOUNTS" });
   });
 
   it("renames and removes accounts", async () => {
     const cookie = await adminCookie();
     healthySamsung();
-    await connect(cookie, {});
+    await connect();
 
     const renamed = await renameAccount(apiRequest("admin/token", { method: "PATCH", body: { accountId: 1, name: " 백업 " }, cookie }));
     expect((await renamed.json()).accounts).toMatchObject([{ id: 1, name: "백업" }]);
@@ -77,7 +64,6 @@ describe("SmartThings accounts", () => {
     noSamsung();
 
     for (const response of [
-      await connectToken(apiRequest("admin/token", { method: "POST", body: { token: TOKEN } })),
       await renameAccount(apiRequest("admin/token", { method: "PATCH", body: { accountId: 1, name: "x" } })),
       await removeAccount(apiRequest("admin/token", { method: "DELETE", body: { accountId: 1 } })),
     ])

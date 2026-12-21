@@ -145,16 +145,6 @@ export function RefreshIcon() {
   );
 }
 
-/** Key: a pasted token. */
-export function KeyIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <circle cx="8" cy="15" r="4" {...stroke} />
-      <path d="m11 12 8.5-8.5M16.5 6.5l2.5 2.5M14 9l2 2" {...stroke} />
-    </svg>
-  );
-}
-
 /** Door with an arrow: sign out. */
 export function SignOutIcon() {
   return (

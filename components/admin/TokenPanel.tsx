@@ -1,18 +1,15 @@
 "use client";
 
 import { useMutation } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useNow } from "@/hooks/useNow";
 import { adminApi } from "@/lib/laundry/api-client";
 import { tokenWarning } from "@/lib/laundry/format";
 import { unwrap } from "@/lib/laundry/queries";
-import { Modal } from "@/components/Modal";
-import { CloseIcon, KeyIcon, MachineIcon, PencilIcon, PlusIcon } from "@/components/icons";
+import { MachineIcon, PencilIcon, PlusIcon } from "@/components/icons";
 import { DeleteButton } from "./DeleteButton";
 import { MAX_ACCOUNTS, MAX_ACCOUNT_NAME_LENGTH } from "@/lib/laundry/schemas";
-import type { AccountStatus, PollerStatus, TokenRequest } from "@/lib/laundry/types";
-
-const TOKEN_PAGE = "https://account.smartthings.com/tokens";
+import type { AccountStatus, PollerStatus } from "@/lib/laundry/types";
 
 const STATE_LABELS: Record<AccountStatus["state"], string> = {
   connected: "연결됨",
@@ -99,14 +96,12 @@ interface TokenPanelProps {
 
 /**
  * The SmartThings accounts the server reads with: each one's state, how many
- * machines it reads, re-login (or a field for a new token), rename and remove;
- * then 계정 추가, which opens a choice of Samsung sign-in or a temporary token. Token inputs are uncontrolled and cleared right
- * after submit, so a token never lives in React state.
+ * machines it reads, re-login, rename and remove; then 계정 추가, which signs in
+ * to Samsung. An account left from a pasted token can only switch to Samsung
+ * sign-in or be removed.
  */
 export function TokenPanel({ poller, onChanged, embedded = false }: TokenPanelProps) {
-  // A new token account being filled in, as the last row of the list.
-  const [drafting, setDrafting] = useState(false);
-  const canAdd = poller.accounts.length + (drafting ? 1 : 0) < MAX_ACCOUNTS;
+  const canAdd = poller.accounts.length < MAX_ACCOUNTS;
   const signIn = useSignInResult();
   const from = embedded ? "board" : undefined;
 
@@ -118,25 +113,15 @@ export function TokenPanel({ poller, onChanged, embedded = false }: TokenPanelPr
         </div>
       )}
 
-      {poller.accounts.length === 0 && !drafting && <p className="panel-note">연결된 계정이 없어요</p>}
+      {poller.accounts.length === 0 && <p className="panel-note">연결된 계정이 없어요</p>}
 
       <ul className="accounts">
         {poller.accounts.map((account) => (
           <AccountItem key={account.id} account={account} oauthAvailable={poller.oauthAvailable} from={from} onChanged={onChanged} />
         ))}
-        {drafting && (
-          <AddAccount
-            nextNumber={poller.accounts.length + 1}
-            onAdded={() => {
-              setDrafting(false);
-              onChanged();
-            }}
-            onCancel={() => setDrafting(false)}
-          />
-        )}
       </ul>
 
-      <AddAccountButton disabled={!canAdd} oauthAvailable={poller.oauthAvailable} from={from} onPickToken={() => setDrafting(true)} />
+      <AddAccountButton disabled={!canAdd} oauthAvailable={poller.oauthAvailable} from={from} />
 
       {signIn && (
         <p className={`feedback${signIn.success ? " success" : ""}`} role="status">
@@ -147,23 +132,11 @@ export function TokenPanel({ poller, onChanged, embedded = false }: TokenPanelPr
   );
 }
 
-/** Reads a token field, then clears the form so the token isn't kept in the page. */
-function takeToken(form: HTMLFormElement): string {
-  const token = String(new FormData(form).get("token") ?? "").trim();
-  form.reset();
-
-  return token;
-}
-
 /** A change to one account; each resolves to the message shown when it worked. */
-type AccountAction = { action: "renew"; token: string } | { action: "rename"; name: string } | { action: "remove" };
+type AccountAction = { action: "rename"; name: string } | { action: "remove" };
 
 async function runAccountAction(accountId: number, change: AccountAction): Promise<string> {
   switch (change.action) {
-    case "renew":
-      await unwrap(adminApi.connectToken({ token: change.token, accountId }));
-
-      return "새 토큰을 연결했어요";
     case "rename":
       await unwrap(
         adminApi.renameAccount({
@@ -182,7 +155,7 @@ async function runAccountAction(accountId: number, change: AccountAction): Promi
 
 interface AccountItemProps {
   account: AccountStatus;
-  /** The server can connect accounts by Samsung sign-in, so a token account can switch to it. */
+  /** The server can connect accounts by Samsung sign-in, so an old token account can switch to it. */
   oauthAvailable: boolean;
   from: "board" | undefined;
   onChanged: () => void;
@@ -201,8 +174,6 @@ function AccountItem({ account, oauthAvailable, from, onChanged }: AccountItemPr
         ? null
         : tokenWarning(account.tokenExpiresBy, now);
 
-  const inputId = `account-token-${account.id}`;
-
   const mutation = useMutation({
     mutationFn: (change: AccountAction) => runAccountAction(account.id, change),
     onSuccess: (message) => {
@@ -213,15 +184,6 @@ function AccountItem({ account, oauthAvailable, from, onChanged }: AccountItemPr
   });
 
   const busy = mutation.isPending;
-
-  const renew = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const token = takeToken(event.currentTarget);
-
-    if (!token) return;
-
-    mutation.mutate({ action: "renew", token });
-  };
 
   const rename = () => {
     const name = window.prompt("계정 이름", account.name)?.trim();
@@ -282,30 +244,8 @@ function AccountItem({ account, oauthAvailable, from, onChanged }: AccountItemPr
         </a>
       )}
 
-      {!account.oauth && (
-        <form className="connect-form" onSubmit={renew}>
-          <label className="visually-hidden" htmlFor={inputId}>
-            {account.name} 새 SmartThings 토큰
-          </label>
-          <input
-            id={inputId}
-            name="token"
-            type="password"
-            required
-            autoComplete="off"
-            spellCheck={false}
-            autoCapitalize="none"
-            maxLength={2048}
-            placeholder="새 토큰"
-          />
-          <button className="primary" type="submit" disabled={busy}>
-            {busy ? "확인 중…" : "갱신"}
-          </button>
-        </form>
-      )}
-
       {!account.oauth && oauthAvailable && (
-        <a className="text-link" href={connectUrl(from, account.id)}>
+        <a className="button-link account-relogin" href={connectUrl(from, account.id)}>
           Samsung 로그인으로 바꾸기
         </a>
       )}
@@ -317,158 +257,32 @@ function AccountItem({ account, oauthAvailable, from, onChanged }: AccountItemPr
   );
 }
 
-interface AddAccountProps {
-  nextNumber: number;
-  onAdded: () => void;
-  onCancel: () => void;
-}
-
-/** A new token account as a row of the list: its name, then the token. */
-function AddAccount({ nextNumber, onAdded, onCancel }: AddAccountProps) {
-  const [feedback, setFeedback] = useState<Feedback>(null);
-  const [name, setName] = useState(`계정 ${nextNumber}`);
-  const tokenInput = useRef<HTMLInputElement>(null);
-
-  useEffect(() => tokenInput.current?.focus(), []);
-
-  const add = useMutation({
-    mutationFn: (request: TokenRequest) => unwrap(adminApi.connectToken(request)),
-    onSuccess: onAdded,
-    onError: (error) => setFeedback({ message: error.message, success: false }),
-  });
-
-  const busy = add.isPending;
-
-  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const token = takeToken(event.currentTarget);
-
-    if (!token) return;
-
-    add.mutate({
-      token,
-      name: name.slice(0, MAX_ACCOUNT_NAME_LENGTH),
-    });
-  };
-
-  const rename = () => {
-    const next = window.prompt("계정 이름", name)?.trim();
-
-    if (next) setName(next.slice(0, MAX_ACCOUNT_NAME_LENGTH));
-  };
-
-  return (
-    <li className="account">
-      <form className="add-account" onSubmit={handleSubmit}>
-        <div className="account-head">
-          <KeyIcon />
-          <h3>{name}</h3>
-          <button
-            type="button"
-            className="icon-button small"
-            onClick={rename}
-            disabled={busy}
-            aria-label={`${name} 이름 바꾸기`}
-            title="이름 바꾸기"
-          >
-            <PencilIcon />
-          </button>
-          <div className="account-tools">
-            <button type="button" className="icon-button" onClick={onCancel} disabled={busy} aria-label="취소" title="취소">
-              <CloseIcon />
-            </button>
-          </div>
-        </div>
-        <div className="connect-form">
-          <label className="visually-hidden" htmlFor="new-account-token">
-            새 계정의 SmartThings 토큰
-          </label>
-          <input
-            ref={tokenInput}
-            id="new-account-token"
-            name="token"
-            type="password"
-            required
-            autoComplete="off"
-            spellCheck={false}
-            autoCapitalize="none"
-            maxLength={2048}
-            placeholder="토큰"
-          />
-          <button className="primary" type="submit" disabled={busy}>
-            {busy ? "확인 중…" : "연결"}
-          </button>
-        </div>
-        <a className="text-link" href={TOKEN_PAGE} target="_blank" rel="noreferrer">
-          토큰 발급 ↗
-        </a>
-        <p className={`feedback${feedback?.success ? " success" : ""}`} role="status" aria-live="polite">
-          {feedback?.message}
-        </p>
-      </form>
-    </li>
-  );
-}
-
 interface AddAccountButtonProps {
   /** Already at the most accounts the server reads with. */
   disabled: boolean;
   oauthAvailable: boolean;
   from: "board" | undefined;
-  /** 임시 토큰 연결 was picked: add a token row to the list. */
-  onPickToken: () => void;
 }
 
-/** 계정 추가: a pop-up that offers Samsung sign-in (the main way) or a temporary token. */
-function AddAccountButton({ disabled, oauthAvailable, from, onPickToken }: AddAccountButtonProps) {
-  const [open, setOpen] = useState(false);
-
-  return (
-    <>
-      <button
-        type="button"
-        className="primary with-icon"
-        onClick={() => setOpen(true)}
-        disabled={disabled}
-        title={disabled ? `계정은 ${MAX_ACCOUNTS}개까지` : undefined}
-      >
+/** 계정 추가: signs in to Samsung. Without the SmartThings app set up on the server it can't. */
+function AddAccountButton({ disabled, oauthAvailable, from }: AddAccountButtonProps) {
+  if (!disabled && oauthAvailable)
+    return (
+      <a className="button-link primary with-icon" href={connectUrl(from)}>
         <PlusIcon />
         계정 추가
-      </button>
+      </a>
+    );
 
-      <Modal open={open} onClose={() => setOpen(false)} id="add-account" labelledBy="add-account-title">
-        <div className="dialog-head">
-          <h2 id="add-account-title">계정 추가</h2>
-          <button type="button" className="icon-button" aria-label="닫기" onClick={() => setOpen(false)}>
-            <CloseIcon />
-          </button>
-        </div>
-
-        <div className="add-choices">
-          {oauthAvailable ? (
-            <a className="add-choice" href={connectUrl(from)}>
-              <strong>삼성 계정 연결</strong>
-              <span>기본 설정</span>
-            </a>
-          ) : (
-            <div className="add-choice" aria-disabled="true">
-              <strong>삼성 계정 연결</strong>
-              <span>SmartThings 콘솔 페이지에서 앱 등록해주세요.</span>
-            </div>
-          )}
-          <button
-            type="button"
-            className="add-choice"
-            onClick={() => {
-              setOpen(false);
-              onPickToken();
-            }}
-          >
-            <strong>임시 토큰 연결</strong>
-            <span>24시간 임시용</span>
-          </button>
-        </div>
-      </Modal>
-    </>
+  return (
+    <button
+      type="button"
+      className="primary with-icon"
+      disabled
+      title={disabled ? `계정은 ${MAX_ACCOUNTS}개까지` : "서버에 SmartThings 앱 설정이 없어요"}
+    >
+      <PlusIcon />
+      계정 추가
+    </button>
   );
 }

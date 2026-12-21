@@ -4,7 +4,6 @@ import { GET as devices, PATCH as relabel, PUT as saveDevices } from "@/app/api/
 import { GET as status } from "@/app/api/admin/status/route";
 import { POST as logout } from "@/app/api/admin/logout/route";
 import { GET as adminSession } from "@/app/api/admin/session/route";
-import { POST as connectToken } from "@/app/api/admin/token/route";
 import { GET as history } from "@/app/api/laundry/history/route";
 import { GET as live } from "@/app/api/laundry/live/route";
 import { openDatabase } from "@/lib/server/db";
@@ -196,45 +195,12 @@ describe("admin sign-in", () => {
   });
 });
 
-describe("admin token and status", () => {
-  it("requires an admin for the token and the status", async () => {
+describe("admin status", () => {
+  it("requires an admin", async () => {
     const fetch = noSamsung();
 
-    expect((await connectToken(apiRequest("admin/token", { method: "POST", body: { token: TOKEN } }))).status).toBe(401);
     expect((await status(apiRequest("admin/status"))).status).toBe(401);
     expect(fetch).not.toHaveBeenCalled();
-  });
-
-  it("hands a working token to the poller and never echoes it", async () => {
-    const cookie = await adminCookie();
-    healthySamsung();
-
-    const response = await connectToken(apiRequest("admin/token", { method: "POST", body: { token: `Bearer ${TOKEN}` }, cookie }));
-    const text = await response.text();
-
-    expect(response.status).toBe(200);
-    expect(text).not.toContain(TOKEN);
-    expect(JSON.parse(text)).toMatchObject({ polling: true, machineCount: 1 });
-
-    const body = await (await status(apiRequest("admin/status", { cookie }))).json();
-    expect(body).toMatchObject({ polling: true, logging: true, machineCount: 1 });
-  });
-
-  it("rejects a malformed token and maps Samsung errors", async () => {
-    const cookie = await adminCookie();
-    noSamsung();
-    expect((await connectToken(apiRequest("admin/token", { method: "POST", body: { token: "bad" }, cookie }))).status).toBe(400);
-
-    mockSamsung(() => new Response("expired", { status: 401 }));
-    const expired = await connectToken(apiRequest("admin/token", { method: "POST", body: { token: TOKEN }, cookie }));
-    expect(expired.status).toBe(401);
-    expect((await expired.json()).code).toBe("TOKEN_EXPIRED");
-
-    mockSamsung(() => new Response("", { status: 429, headers: { "x-ratelimit-reset": "45" } }));
-    const limited = await connectToken(apiRequest("admin/token", { method: "POST", body: { token: TOKEN }, cookie }));
-    expect(limited.status).toBe(429);
-    expect((await limited.json()).retryAfter).toBe(45);
-    expect(limited.headers.get("retry-after")).toBe("45");
   });
 });
 
@@ -244,11 +210,11 @@ describe("admin devices", () => {
     expect((await saveDevices(apiRequest("admin/devices", { method: "PUT", body: { slots: [] } }))).status).toBe(401);
   });
 
-  it("links a new token's machines, then shows removals and maintenance on the dashboard, numbered by position", async () => {
+  it("links a new account's machines, then shows removals and maintenance on the dashboard, numbered by position", async () => {
     const cookie = await adminCookie();
     healthySamsung();
 
-    await connectToken(apiRequest("admin/token", { method: "POST", body: { token: TOKEN }, cookie }));
+    await adoptToken(TOKEN, [{ ...SESSION_MACHINES[0], label: "device" }], []);
 
     const before = await (await devices(apiRequest("admin/devices", { cookie }))).json();
     expect(before.smartThings).toEqual([{ kind: "washer", deviceId: DEVICE_ID, label: "device", accounts: ["계정 1"] }]);
@@ -291,7 +257,7 @@ describe("admin devices", () => {
     const cookie = await adminCookie();
     healthySamsung();
 
-    await connectToken(apiRequest("admin/token", { method: "POST", body: { token: TOKEN }, cookie }));
+    await adoptToken(TOKEN, [{ ...SESSION_MACHINES[0], label: "device" }], []);
 
     const fetch = samsungAnsweringPut(200);
 
@@ -318,7 +284,7 @@ describe("admin devices", () => {
 
     expect((await relabel(apiRequest("admin/devices", { method: "PATCH", body: { deviceId: DEVICE_ID, label: "x" } }))).status).toBe(401);
 
-    await connectToken(apiRequest("admin/token", { method: "POST", body: { token: TOKEN }, cookie }));
+    await adoptToken(TOKEN, [{ ...SESSION_MACHINES[0], label: "device" }], []);
 
     samsungAnsweringPut(403);
 

@@ -31,7 +31,6 @@ import type {
   PushRequestSchema,
   PushStateResponseSchema,
   PushSubscriptionSchema,
-  TokenRequestSchema,
 } from "./schemas";
 
 export type MachineKind = z.infer<typeof MachineKindSchema>;
@@ -82,8 +81,6 @@ export type LiveResponse = z.infer<typeof LiveResponseSchema>;
 export type LoginRequest = z.infer<typeof LoginRequestSchema>;
 
 export type AdminSessionResponse = z.infer<typeof AdminSessionResponseSchema>;
-
-export type TokenRequest = z.infer<typeof TokenRequestSchema>;
 
 export type AccountRename = z.infer<typeof AccountRenameSchema>;
 

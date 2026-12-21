@@ -857,20 +857,6 @@ button.status {
 
 /* ---- Forms ------------------------------------------------------------ */
 
-.connect-form {
-  display: flex;
-  gap: 8px;
-}
-
-.connect-form input {
-  flex: 1;
-  min-width: 0;
-  padding: 12px 14px;
-  border: 0;
-  border-radius: 12px;
-  background: var(--bg);
-}
-
 .primary {
   padding: 12px 18px;
   border: 0;
@@ -921,12 +907,6 @@ button.status {
 /* The page scrolls inside .admin, so its sections must keep their full height. */
 .admin > * {
   flex-shrink: 0;
-}
-
-.text-link {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--muted);
 }
 
 /* Admin sections sit on the page, a divider between each. */
@@ -1081,8 +1061,6 @@ button.status {
 }
 
 .account .notice,
-.account .connect-form,
-.account .text-link,
 .account-relogin {
   margin-top: 14px;
 }
@@ -1094,51 +1072,6 @@ button.status {
   color: var(--ink);
   font-size: 14px;
   font-weight: 600;
-}
-
-.account .text-link {
-  display: inline-block;
-}
-
-/* 계정 추가 pop-up: two choices, then the token form. */
-dialog#add-account {
-  width: min(400px, calc(100vw - 32px));
-}
-
-.add-choices {
-  display: grid;
-  gap: 10px;
-  margin-top: 16px;
-}
-
-.add-choice {
-  display: grid;
-  gap: 4px;
-  padding: 14px 16px;
-  border: 0;
-  border-radius: 14px;
-  background: var(--bg);
-  color: var(--ink);
-  font: inherit;
-  text-align: left;
-  text-decoration: none;
-}
-
-.add-choice strong {
-  font-size: 15px;
-}
-
-.add-choice span {
-  font-size: 13px;
-  color: var(--muted);
-}
-
-.add-choice[aria-disabled="true"] {
-  opacity: 0.55;
-}
-
-.add-account .connect-form {
-  margin-top: 6px;
 }
 
 .account .notice {
@@ -1957,6 +1890,10 @@ dialog#install-guide {
   text-decoration: none;
 }
 
+.button-link.with-icon {
+  display: inline-flex;
+}
+
 .account .feedback:empty {
   display: none;
 }
@@ -1989,8 +1926,6 @@ dialog#accounts .account {
   background: var(--bg);
 }
 
-dialog#accounts .account .connect-form input,
-dialog#accounts .add-account input,
 dialog#accounts .account-relogin {
   background: var(--surface);
 }
