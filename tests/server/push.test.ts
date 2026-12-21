@@ -17,7 +17,6 @@ import {
   vapidConfig,
   waitingMachines,
 } from "@/lib/server/push";
-import { clearHealthCache } from "@/lib/server/health-cache";
 import { SESSION_KEY, SESSION_MACHINES, TOKEN, healthySamsung } from "../helpers";
 
 const KEYS = webpush.generateVAPIDKeys();
@@ -62,7 +61,6 @@ let db: DatabaseSync;
 
 beforeEach(() => {
   vi.stubEnv("LAUNDRY_SESSION_KEY", SESSION_KEY);
-  clearHealthCache();
   resetPoller();
   db = openDatabase(":memory:");
   usePollerDatabase(db);
@@ -234,7 +232,6 @@ describe("poller", () => {
     await pollOnce();
     expect(sent).toEqual([]);
 
-    clearHealthCache();
     healthySamsung(readyWasher);
     await pollOnce();
     await vi.waitFor(() => expect(sent).toHaveLength(1));
@@ -256,7 +253,6 @@ describe("poller", () => {
 
     // 100 minutes left, then a drop of one, then up to 110: one increase of 11 minutes.
     for (const remaining of [100, 99, 110]) {
-      clearHealthCache();
       healthySamsung(withRemaining(remaining));
       await pollOnce();
     }
@@ -264,7 +260,6 @@ describe("poller", () => {
     await vi.waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]?.payload).toMatchObject({ title: "세탁기 1 시간 +11분" });
 
-    clearHealthCache();
     healthySamsung(readyWasher);
     await pollOnce();
     await vi.waitFor(() => expect(sent).toHaveLength(2));

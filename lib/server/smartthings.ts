@@ -4,7 +4,6 @@ import type { LiveMachineState, MachineKind, MachineStatus, SmartThingsMachine }
 import { MACHINES_PER_KIND } from "@/lib/laundry/machines";
 import { DEVICE_ID_PATTERN, type DeviceEntry } from "./devices";
 import { DEMO_TOKEN, fakeDevicesResponse, relabelFakeMachine } from "./fake-smartthings";
-import { cachedHealth } from "./health-cache";
 
 const API_BASE = "https://api.smartthings.com/v1/devices";
 
@@ -417,14 +416,6 @@ async function samsungFetch<S extends z.ZodType>(url: string, token: string, sch
   return parsed.data;
 }
 
-/** GETs one device endpoint. */
-function samsungGet<S extends z.ZodType>(deviceId: string, path: "/status" | "/health", token: string, schema: S): Promise<z.infer<S>> {
-  // Never let a malformed device ID change the request path.
-  if (!DEVICE_ID_PATTERN.test(deviceId)) return Promise.reject(new UpstreamError(404));
-
-  return samsungFetch(`${API_BASE}/${deviceId}${path}`, token, schema);
-}
-
 /**
  * `PUT /devices/{id}`: changes the name the machine has in the SmartThings app.
  * Needs a token with the `w:devices` scope; without it Samsung answers 403.
@@ -589,36 +580,8 @@ export interface DeviceReading {
   health: string | null;
 }
 
-/** Reads one machine. Health is optional: if it fails, the device is assumed online. */
-async function readDevice(device: DeviceEntry, token: string, checkedAt: string): Promise<DeviceReading> {
-  const [raw, health] = await Promise.all([
-    samsungGet(device.deviceId, "/status", token, RawStatusSchema),
-    cachedHealth(device.deviceId, () => samsungGet(device.deviceId, "/health", token, DeviceHealthSchema).catch(() => null)),
-  ]);
-
-  const state = normalizeStatus(device, DeviceStatusSchema.parse(raw), health, checkedAt);
-
-  return { device, state, raw, health: health?.state ?? null };
-}
-
-/** Reads one machine, returning its failure instead of throwing so the others still count. */
-async function settle(device: DeviceEntry, token: string, checkedAt: string): Promise<DeviceReading | UpstreamError> {
-  try {
-    return await readDevice(device, token, checkedAt);
-  } catch (error) {
-    return error instanceof UpstreamError ? error : new UpstreamError(503);
-  }
-}
-
-/** Placeholder for a configured machine whose read failed while others succeeded. */
-function unreadable(device: DeviceEntry, error: UpstreamError, checkedAt: string): LiveMachineState {
-  const course =
-    error.status === 404
-      ? "SmartThings에서 기기를 찾지 못했어요"
-      : error.status === 403
-        ? "이 기기를 볼 권한이 없어요"
-        : "최신 정보를 확인하지 못했어요";
-
+/** Placeholder for a configured machine the token's device list doesn't include. */
+function unreadable(device: DeviceEntry, checkedAt: string): LiveMachineState {
   return {
     kind: device.kind,
     id: device.id,
@@ -626,7 +589,7 @@ function unreadable(device: DeviceEntry, error: UpstreamError, checkedAt: string
     remaining: null,
     total: null,
     progress: null,
-    course,
+    course: "SmartThings에서 기기를 찾지 못했어요",
     online: false,
     healthKnown: false,
     checkedAt,
@@ -640,38 +603,20 @@ function unreadable(device: DeviceEntry, error: UpstreamError, checkedAt: string
   };
 }
 
-/** Failures that apply to the whole token rather than one machine, highest priority first. */
-const TOKEN_WIDE_STATUSES = [401, 402, 429];
-
 /**
- * Reads every given machine in parallel. A single failing machine comes back as
- * "unavailable". Token-wide failures (expired, plan, rate limit), or every machine
- * failing, throw one UpstreamError for the caller to map.
+ * Reads every given machine with one `GET /devices?includeStatus=true&includeHealth=true`
+ * (one request per page; a dorm account has one page) instead of a status and a
+ * health request per machine. A machine missing from the list comes back as
+ * "unavailable". Token-wide failures (expired, plan, rate limit), or none of the
+ * machines being found, throw one UpstreamError for the caller to map.
  */
 export async function readMachines(token: string, devices: readonly DeviceEntry[]): Promise<DeviceReading[]> {
-  if (devices.length === 0) throw new UpstreamError(404);
+  // Never ask Samsung for nothing, nor for device IDs it can't have.
+  if (!devices.some((device) => DEVICE_ID_PATTERN.test(device.deviceId))) throw new UpstreamError(404);
 
   const checkedAt = new Date().toISOString();
 
-  const results = await Promise.all(devices.map((device) => settle(device, token, checkedAt)));
-
-  const errors = results.filter((result) => result instanceof UpstreamError);
-
-  for (const status of TOKEN_WIDE_STATUSES) {
-    const tokenError = errors.find((error) => error.status === status);
-
-    if (tokenError) throw tokenError;
-  }
-
-  const [firstError] = errors;
-
-  if (firstError && errors.length === results.length) throw firstError;
-
-  return results.map((result, i) =>
-    result instanceof UpstreamError
-      ? { device: devices[i], state: unreadable(devices[i], result, checkedAt), raw: null, health: null }
-      : result,
-  );
+  return readingsFromSnapshots(devices, await readAllDevices(token), checkedAt);
 }
 
 /** Like `readMachines`, but only the dashboard states. */
@@ -722,8 +667,8 @@ export interface DeviceSnapshot {
 
 /**
  * Every device's status and health with one request per page (a dorm account has
- * one page), instead of two requests per machine. Used by accounts that get
- * webhook events, to resync now and then.
+ * one page), instead of two requests per machine. Token accounts read this on
+ * every poll; accounts that get webhook events reread it now and then.
  */
 export async function readAllDevices(token: string): Promise<Map<string, DeviceSnapshot>> {
   const devices = new Map<string, DeviceSnapshot>();
@@ -763,7 +708,7 @@ export function readingsFromSnapshots(
   return devices.map((device) => {
     const snapshot = snapshots.get(device.deviceId);
 
-    if (!snapshot) return { device, state: unreadable(device, new UpstreamError(404), checkedAt), raw: null, health: null };
+    if (!snapshot) return { device, state: unreadable(device, checkedAt), raw: null, health: null };
 
     const state = normalizeStatus(
       device,

@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { migrate, openDatabase, readMeta, writeMeta } from "@/lib/server/db";
-import { clearHealthCache } from "@/lib/server/health-cache";
 import {
   adoptToken,
   currentReading,
@@ -55,11 +54,11 @@ function samsung(accounts: Record<string, string[]>, { expired = [], limited = [
   });
 }
 
-/** Which token each device's /status request used. */
+/** Which token each status read (one list call per account) used. */
 const tokensUsed = (fetch: ReturnType<typeof mockSamsung>) =>
   fetch.mock.calls
-    .filter(([url]) => String(url).endsWith("/status"))
-    .map(([url, init]) => [String(url).split("/devices/")[1]?.split("/")[0], new Headers(init?.headers).get("authorization")]);
+    .filter(([url]) => String(url).includes("includeStatus=true"))
+    .map(([, init]) => new Headers(init?.headers).get("authorization"));
 
 const reading = (id: number) => currentReading()?.find((state) => state.kind === "washer" && state.id === id);
 
@@ -67,7 +66,6 @@ let db: DatabaseSync;
 
 beforeEach(async () => {
   vi.stubEnv("LAUNDRY_SESSION_KEY", SESSION_KEY);
-  clearHealthCache();
   resetPoller();
   db = openDatabase(":memory:");
   usePollerDatabase(db);
@@ -120,10 +118,7 @@ describe("several accounts", () => {
     await adoptToken(TOKEN_B, [washer(2, WASHER_2)], [], { name: "백업" });
     await pollOnce();
 
-    expect(tokensUsed(fetch).toSorted()).toEqual([
-      [WASHER_1, `Bearer ${TOKEN_A}`],
-      [WASHER_2, `Bearer ${TOKEN_B}`],
-    ]);
+    expect(tokensUsed(fetch).toSorted()).toEqual([`Bearer ${TOKEN_A}`, `Bearer ${TOKEN_B}`]);
     expect(reading(1)?.status).toBe("running");
     expect(reading(2)?.status).toBe("running");
     expect(pollerStatus().accounts).toMatchObject([
@@ -168,7 +163,7 @@ describe("several accounts", () => {
     fetch = samsung({ [TOKEN_A]: [WASHER_1], [TOKEN_B]: [WASHER_1] }, { expired: [TOKEN_A] });
     await pollOnce();
 
-    expect(tokensUsed(fetch)).toEqual([[WASHER_1, `Bearer ${TOKEN_B}`]]);
+    expect(tokensUsed(fetch)).toEqual([`Bearer ${TOKEN_B}`]);
     expect(reading(1)?.status).toBe("running");
     expect(smartThingsMachines()).toEqual([{ kind: "washer", deviceId: WASHER_1, label: "Washer 1", accounts: ["계정 1", "계정 2"] }]);
   });
@@ -185,7 +180,7 @@ describe("several accounts", () => {
     await pollOnce(now + 10_000);
 
     // Account A is still waiting, so only B was asked.
-    expect(tokensUsed(fetch)).toEqual([[WASHER_2, `Bearer ${TOKEN_B}`]]);
+    expect(tokensUsed(fetch)).toEqual([`Bearer ${TOKEN_B}`]);
     expect(pollerStatus(now + 10_000).accounts.map((account) => account.state)).toEqual(["paused", "connected"]);
   });
 

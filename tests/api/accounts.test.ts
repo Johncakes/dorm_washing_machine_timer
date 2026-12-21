@@ -3,7 +3,6 @@ import { POST as login } from "@/app/api/admin/login/route";
 import { DELETE as removeAccount, PATCH as renameAccount, POST as connectToken } from "@/app/api/admin/token/route";
 import { openDatabase } from "@/lib/server/db";
 import { resetThrottle } from "@/lib/server/admin";
-import { clearHealthCache } from "@/lib/server/health-cache";
 import { resetPoller, usePollerDatabase } from "@/lib/server/poller";
 import { MAX_ACCOUNTS } from "@/lib/laundry/schemas";
 import type { TokenRequest } from "@/lib/laundry/types";
@@ -21,7 +20,6 @@ beforeEach(() => {
   vi.stubEnv("LAUNDRY_SESSION_KEY", SESSION_KEY);
   vi.stubEnv("LAUNDRY_ADMIN_USER", ADMIN.user);
   vi.stubEnv("LAUNDRY_ADMIN_PASSWORD", ADMIN.password);
-  clearHealthCache();
   resetThrottle();
   resetPoller();
   usePollerDatabase(openDatabase(":memory:"));

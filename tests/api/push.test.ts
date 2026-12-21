@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import webpush from "web-push";
 import { GET as pushConfig, POST as push } from "@/app/api/laundry/push/route";
 import type { PushRequest } from "@/lib/laundry/types";
-import { clearHealthCache } from "@/lib/server/health-cache";
 import { adoptToken, pollOnce, resetPoller, startPoller, usageLog } from "@/lib/server/poller";
 import { MAX_SUBSCRIBERS_PER_MACHINE, addSubscription, resetSignupLimit } from "@/lib/server/push";
 import { SESSION_KEY, SESSION_MACHINES, TOKEN, apiRequest, healthySamsung } from "../helpers";
@@ -23,7 +22,6 @@ beforeEach(async () => {
   vi.stubEnv("LAUNDRY_VAPID_PUBLIC_KEY", KEYS.publicKey);
   vi.stubEnv("LAUNDRY_VAPID_PRIVATE_KEY", KEYS.privateKey);
   vi.stubEnv("LAUNDRY_VAPID_SUBJECT", "mailto:admin@example.com");
-  clearHealthCache();
   resetSignupLimit();
   resetPoller();
   healthySamsung();

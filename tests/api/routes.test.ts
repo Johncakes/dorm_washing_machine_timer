@@ -9,7 +9,6 @@ import { GET as history } from "@/app/api/laundry/history/route";
 import { GET as live } from "@/app/api/laundry/live/route";
 import { openDatabase } from "@/lib/server/db";
 import { resetThrottle } from "@/lib/server/admin";
-import { clearHealthCache } from "@/lib/server/health-cache";
 import { adoptToken, pollOnce, resetPoller, startPoller, usePollerDatabase } from "@/lib/server/poller";
 import {
   DEVICE_ID,
@@ -47,7 +46,6 @@ beforeEach(() => {
   vi.stubEnv("LAUNDRY_SESSION_KEY", SESSION_KEY);
   vi.stubEnv("LAUNDRY_ADMIN_USER", ADMIN.user);
   vi.stubEnv("LAUNDRY_ADMIN_PASSWORD", ADMIN.password);
-  clearHealthCache();
   resetThrottle();
   resetPoller();
   usePollerDatabase(openDatabase(":memory:"));
@@ -359,26 +357,18 @@ describe("admin devices", () => {
   });
 });
 
-describe("device health", () => {
-  it("is checked at most once a minute while status keeps refreshing", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
+describe("polling a token account", () => {
+  it("reads every machine's status and health with one request per poll", async () => {
+    await adoptToken(TOKEN, SESSION_MACHINES, []);
+    const fetch = healthySamsung();
 
-    try {
-      await adoptToken(TOKEN, SESSION_MACHINES, []);
-      const fetch = healthySamsung();
-      const healthCalls = () => fetch.mock.calls.filter(([url]) => String(url).endsWith("/health")).length;
+    await pollOnce();
+    await pollOnce();
 
-      await pollOnce();
-      vi.advanceTimersByTime(10_000);
-      await pollOnce();
-      expect(healthCalls()).toBe(1);
-
-      vi.advanceTimersByTime(60_000);
-      await pollOnce();
-      expect(healthCalls()).toBe(2);
-    } finally {
-      vi.useRealTimers();
-    }
+    expect(fetch.mock.calls.map(([url]) => String(url))).toEqual([
+      "https://api.smartthings.com/v1/devices?includeStatus=true&includeHealth=true",
+      "https://api.smartthings.com/v1/devices?includeStatus=true&includeHealth=true",
+    ]);
   });
 });
 

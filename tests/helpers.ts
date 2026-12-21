@@ -1,4 +1,5 @@
 import { vi } from "vitest";
+import { z } from "zod";
 
 export const SESSION_KEY = "a".repeat(64);
 export const TOKEN = "test-token-for-local-checks-only-000";
@@ -112,9 +113,73 @@ export function apiRequest(
   });
 }
 
-/** Stubs global fetch with a SmartThings mock and returns the spy. */
-export function mockSamsung(handler: (url: string, init: RequestInit) => Response | Promise<Response>) {
-  const spy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => handler(String(input), init ?? {}));
+type SamsungHandler = (url: string, init: RequestInit) => Response | Promise<Response>;
+
+const DEVICES_URL = "https://api.smartthings.com/v1/devices";
+
+/** Failures Samsung gives for the whole token, so the list call fails with them too. */
+const TOKEN_WIDE = new Set([401, 402, 429]);
+
+const PlainListSchema = z.object({ items: z.array(z.looseObject({ deviceId: z.string() })), _links: z.unknown().optional() });
+const StatusSchema = z.object({ components: z.record(z.string(), z.record(z.string(), z.json())).optional() });
+const HealthSchema = z.object({ state: z.string().optional() });
+
+/**
+ * Answers `GET /devices?includeStatus=true&includeHealth=true` the way Samsung does,
+ * from what `handler` says for `/devices`, `/devices/{id}/status` and `/health`, so
+ * tests can describe one device at a time. A device whose status fails is left out
+ * of the list, unless the failure is token-wide, which fails the whole list.
+ */
+async function statusList(handler: SamsungHandler, url: string, init: RequestInit): Promise<Response> {
+  const query = new URL(url).searchParams;
+  query.delete("includeStatus");
+  query.delete("includeHealth");
+
+  const rest = query.toString();
+  const list = await handler(rest ? `${DEVICES_URL}?${rest}` : DEVICES_URL, init);
+
+  if (!list.ok) return list;
+
+  const body = PlainListSchema.parse(await list.json());
+  const items = [];
+
+  for (const item of body.items) {
+    const status = await handler(`${DEVICES_URL}/${item.deviceId}/status`, init);
+
+    if (TOKEN_WIDE.has(status.status)) return status;
+
+    if (!status.ok) continue;
+
+    const { components = {} } = StatusSchema.parse(await status.json());
+    const health = await handler(`${DEVICES_URL}/${item.deviceId}/health`, init);
+    const healthState = health.ok ? HealthSchema.parse(await health.json()) : null;
+
+    items.push({
+      ...item,
+      healthState,
+      components: Object.entries(components).map(([id, capabilities]) => ({
+        id,
+        capabilities: Object.entries(capabilities).map(([capability, status]) => ({ id: capability, status })),
+      })),
+    });
+  }
+
+  return Response.json({ ...body, items });
+}
+
+/**
+ * Stubs global fetch with a SmartThings mock and returns the spy. The one-call
+ * status list is built from the handler's per-device answers, unless
+ * `servesStatusList` says the handler answers it itself.
+ */
+export function mockSamsung(handler: SamsungHandler, { servesStatusList = false } = {}) {
+  const spy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    const isStatusList = url.startsWith(`${DEVICES_URL}?`) && new URL(url).searchParams.get("includeStatus") === "true";
+
+    return isStatusList && !servesStatusList ? statusList(handler, url, init ?? {}) : handler(url, init ?? {});
+  });
+
   vi.stubGlobal("fetch", spy);
 
   return spy;

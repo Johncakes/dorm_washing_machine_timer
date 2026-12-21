@@ -5,7 +5,6 @@ import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { openDatabase, readMeta } from "@/lib/server/db";
 import { adoptToken, currentReading, pollOnce, pollerStatus, resetPoller, startPoller, usePollerDatabase } from "@/lib/server/poller";
-import { clearHealthCache } from "@/lib/server/health-cache";
 import { SESSION_KEY, SESSION_MACHINES, TOKEN, healthySamsung, mockSamsung, noSamsung } from "../helpers";
 
 const outages = (db: DatabaseSync) => db.prepare("SELECT ended_at IS NULL AS open, reason FROM outages ORDER BY id").all();
@@ -16,7 +15,6 @@ let db: DatabaseSync;
 
 beforeEach(() => {
   vi.stubEnv("LAUNDRY_SESSION_KEY", SESSION_KEY);
-  clearHealthCache();
   resetPoller();
   db = openDatabase(":memory:");
   usePollerDatabase(db);

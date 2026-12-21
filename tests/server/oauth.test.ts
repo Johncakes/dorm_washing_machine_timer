@@ -134,32 +134,35 @@ describe("OAuth accounts", () => {
   function samsung() {
     const calls = { list: 0, subscriptions: 0, other: 0 };
 
-    const fetch = mockSamsung((url) => {
-      if (url === "https://api.smartthings.com/v1/devices?includeStatus=true&includeHealth=true") {
-        calls.list++;
-        const main = runningWasher.components?.main ?? {};
+    const fetch = mockSamsung(
+      (url) => {
+        if (url === "https://api.smartthings.com/v1/devices?includeStatus=true&includeHealth=true") {
+          calls.list++;
+          const main = runningWasher.components?.main ?? {};
 
-        return Response.json({
-          items: [
-            {
-              deviceId: DEVICE_ID,
-              healthState: { state: "ONLINE" },
-              components: [{ id: "main", capabilities: Object.entries(main).map(([id, status]) => ({ id, status })) }],
-            },
-          ],
-        });
-      }
+          return Response.json({
+            items: [
+              {
+                deviceId: DEVICE_ID,
+                healthState: { state: "ONLINE" },
+                components: [{ id: "main", capabilities: Object.entries(main).map(([id, status]) => ({ id, status })) }],
+              },
+            ],
+          });
+        }
 
-      if (url === `https://api.smartthings.com/v1/installedapps/${INSTALLED_APP_ID}/subscriptions`) {
-        calls.subscriptions++;
+        if (url === `https://api.smartthings.com/v1/installedapps/${INSTALLED_APP_ID}/subscriptions`) {
+          calls.subscriptions++;
 
-        return Response.json({});
-      }
+          return Response.json({});
+        }
 
-      calls.other++;
+        calls.other++;
 
-      return new Response("", { status: 404 });
-    });
+        return new Response("", { status: 404 });
+      },
+      { servesStatusList: true },
+    );
 
     return { calls, fetch };
   }

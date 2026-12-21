@@ -253,6 +253,9 @@ const DEVICES: DeviceEntry[] = [
 /** Answers per device ID; `fail` maps a device ID to an HTTP status for its /status call. */
 const samsungFor = (fail: Partial<Record<string, number>> = {}) =>
   mockSamsung((url) => {
+    if (url === "https://api.smartthings.com/v1/devices")
+      return Response.json({ items: [listItem(ID_A, "samsungce.washerOperatingState"), listItem(ID_B, "samsungce.dryerOperatingState")] });
+
     const deviceId = url.split("/devices/")[1]?.split("/")[0] ?? "";
     const failStatus = fail[deviceId];
 
@@ -274,10 +277,11 @@ describe("readMachineStatuses", () => {
     ]);
 
     expect(machines[0]?.checkedAt).toBe(machines[1]?.checkedAt);
-    expect(fetch).toHaveBeenCalledTimes(4);
+    // One list call carries every machine's status and health.
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 
-  it("shows one failing machine as unavailable and keeps the others", async () => {
+  it("shows a machine missing from the list as unavailable and keeps the others", async () => {
     samsungFor({ [ID_B]: 404 });
 
     expect(await readMachineStatuses(TOKEN, DEVICES)).toMatchObject([
@@ -286,7 +290,7 @@ describe("readMachineStatuses", () => {
     ]);
   });
 
-  it("throws token-wide failures even if other machines succeed", async () => {
+  it("throws token-wide failures", async () => {
     samsungFor({ [ID_B]: 401 });
     await expect(readMachineStatuses(TOKEN, DEVICES)).rejects.toMatchObject({ status: 401 });
 
