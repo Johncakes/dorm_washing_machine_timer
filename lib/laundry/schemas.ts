@@ -42,6 +42,8 @@ export const API_ERROR_CODES = [
   "BAD_LABEL",
   "NOT_LISTED",
   "NO_WRITE_PERMISSION",
+  "BAD_REPORT",
+  "LOG_UNAVAILABLE",
   // Client-side only
   "NETWORK",
   "BAD_RESPONSE",
@@ -270,6 +272,40 @@ export const MAX_DEVICE_LABEL_LENGTH = 40;
 export const DeviceRelabelSchema = z.object({
   deviceId: z.string().max(64),
   label: z.string().trim().min(1).max(MAX_DEVICE_LABEL_LENGTH),
+});
+
+// --- Error log ------------------------------------------------------------------
+
+export const MAX_REPORT_MESSAGE = 300;
+export const MAX_REPORT_STACK = 4000;
+export const MAX_REPORT_PAGE = 200;
+
+/** `POST /api/laundry/errors`: an error a visitor's browser hit. */
+export const BrowserErrorSchema = z.object({
+  message: z.string().trim().min(1).max(MAX_REPORT_MESSAGE),
+  stack: z.string().max(MAX_REPORT_STACK),
+  page: z.string().max(MAX_REPORT_PAGE),
+});
+
+/** One line of the admin's error log. The same error again only raises `count`. */
+export const LoggedErrorSchema = z.object({
+  id: z.number(),
+  source: z.enum(["server", "browser"]),
+  message: z.string(),
+  /** The rest of what was printed: the stack, mostly. */
+  detail: z.string(),
+  /** Browser errors only: the path it happened on. */
+  page: z.string().nullable(),
+  /** Browser errors only: the user agent. */
+  browser: z.string().nullable(),
+  count: z.number(),
+  firstAt: z.string(),
+  lastAt: z.string(),
+});
+
+/** `GET` and `DELETE /api/admin/errors`. */
+export const ErrorLogResponseSchema = z.object({
+  errors: z.array(LoggedErrorSchema),
 });
 
 // --- Push notifications -------------------------------------------------------

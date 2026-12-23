@@ -1,6 +1,7 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
 import { useCallback, useEffect } from "react";
 import { useAdmin } from "@/hooks/useAdmin";
 import { useAdminAlerts } from "@/hooks/useAdminAlerts";
@@ -96,6 +97,9 @@ function Accounts({ onClose }: { onClose: () => void }) {
             알림
           </button>
         )}
+        <Link className="bar-button" href="/admin/errors">
+          오류 기록
+        </Link>
         <button
           type="button"
           className="bar-button"

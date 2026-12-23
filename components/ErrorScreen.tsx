@@ -1,11 +1,13 @@
 "use client";
 
 import { useEffect } from "react";
+import { reportError } from "@/lib/laundry/report-error";
 
 /** The page shown when rendering fails: one line and a retry button. */
 export function ErrorScreen({ error, retry }: { error: unknown; retry: () => void }) {
   useEffect(() => {
     console.error(error);
+    reportError(error);
   }, [error]);
 
   return (

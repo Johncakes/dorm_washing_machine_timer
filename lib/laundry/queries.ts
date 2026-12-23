@@ -45,6 +45,7 @@ export const queryKeys = {
   adminStatus: ["admin", "status"] as const,
   adminDevices: ["admin", "devices"] as const,
   adminAlerts: ["admin", "alerts"] as const,
+  adminErrors: ["admin", "errors"] as const,
 };
 
 /** Records whether this browser is signed in as admin. Signing out drops everything an admin saw. */
@@ -56,6 +57,7 @@ export function setAdminSession(client: QueryClient, admin: boolean): void {
   client.removeQueries({ queryKey: queryKeys.adminStatus });
   client.removeQueries({ queryKey: queryKeys.adminDevices });
   client.removeQueries({ queryKey: queryKeys.adminAlerts });
+  client.removeQueries({ queryKey: queryKeys.adminErrors });
 }
 
 /** How often the admin console refreshes the poller status while visible. */
@@ -103,6 +105,16 @@ export const adminStatusQuery = () =>
   queryOptions({
     queryKey: queryKeys.adminStatus,
     queryFn: () => unwrap(adminApi.status()),
+    refetchInterval: ADMIN_REFRESH_MS,
+    refetchOnWindowFocus: "always",
+    retry: false,
+  });
+
+/** The error log, every 30 seconds while the page is visible and right away when it comes back. */
+export const errorLogQuery = () =>
+  queryOptions({
+    queryKey: queryKeys.adminErrors,
+    queryFn: () => unwrap(adminApi.errors()),
     refetchInterval: ADMIN_REFRESH_MS,
     refetchOnWindowFocus: "always",
     retry: false,

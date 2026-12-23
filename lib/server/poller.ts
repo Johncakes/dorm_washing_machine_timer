@@ -152,6 +152,8 @@ interface PollerState {
   expiryWarned: Map<number, string>;
   /** Per account: since when renewing its Samsung sign-in keeps failing (ms), and whether the admin was told. */
   refreshFailing: Map<number, { since: number; alerted: boolean }>;
+  /** Per account: the failure its reads are running into now, already printed. */
+  readFailures: Map<number, string>;
 }
 
 declare global {
@@ -174,6 +176,7 @@ const state: PollerState = (globalThis.__laundryPoller ??= {
   liveWatch: new LiveWatch(),
   expiryWarned: new Map(),
   refreshFailing: new Map(),
+  readFailures: new Map(),
 });
 
 /** The configured key, or null. A temporary per-process key is useless after a restart, so the token isn't stored with one. */
@@ -445,8 +448,20 @@ async function readGroup(account: Account, devices: DeviceEntry[], now: number):
 
     return await readMachines(account.token ?? "", devices);
   } catch (error) {
+    noteReadFailure(account, error);
+
     return error instanceof UpstreamError ? error : new UpstreamError(503);
   }
+}
+
+/** Prints why an account's read failed, once per run of the same failure rather than every poll. */
+function noteReadFailure(account: Account, cause: unknown) {
+  const reason = String(cause);
+
+  if (state.readFailures.get(account.id) === reason) return;
+
+  state.readFailures.set(account.id, reason);
+  console.error(`[laundry] could not read the machines of ${account.name}:`, cause);
 }
 
 /** Applies a token-wide failure to its account: forgets an expired token, pauses after a rate limit or plan error. */
@@ -527,6 +542,7 @@ async function poll(now: number) {
         missed.push(...group.devices);
         handleFailure(group.account, result, now);
       } else {
+        state.readFailures.delete(group.account.id);
         readings.push(...result);
       }
     });
@@ -1194,6 +1210,7 @@ export function resetPoller() {
     liveWatch: new LiveWatch(),
     expiryWarned: new Map(),
     refreshFailing: new Map(),
+    readFailures: new Map(),
   });
 }
 

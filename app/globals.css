@@ -1109,6 +1109,52 @@ button.status {
   }
 }
 
+/* The error log: one line per error, opening to its stack. */
+.error-log {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.error-log li + li {
+  border-top: 1px solid var(--line);
+}
+
+.error-log summary {
+  display: grid;
+  gap: 4px;
+  padding: 12px 0;
+  cursor: pointer;
+  list-style: none;
+}
+
+.error-log summary::-webkit-details-marker {
+  display: none;
+}
+
+.error-message {
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.error-meta {
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.error-log pre {
+  margin: 0 0 12px;
+  padding: 12px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--sub);
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 /* ---- Admin machine list ------------------------------------------------ */
 
 .device-area + .device-area {
@@ -1365,6 +1411,10 @@ a.icon-button {
   color: var(--sub);
   font-size: 13px;
   font-weight: 600;
+}
+
+a.bar-button {
+  text-decoration: none;
 }
 
 .bar-button svg {
