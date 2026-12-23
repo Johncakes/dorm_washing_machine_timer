@@ -2,7 +2,9 @@
 export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
 
-  const { startPoller } = await import("./lib/server/poller");
+  const { startPoller, usageLog } = await import("./lib/server/poller");
+  const { captureConsoleErrors } = await import("./lib/server/error-log");
 
+  captureConsoleErrors(usageLog);
   await startPoller();
 }

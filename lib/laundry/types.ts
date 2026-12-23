@@ -12,6 +12,9 @@ import type {
   ListedMachineSchema,
   SmartThingsMachineSchema,
   AdminSessionResponseSchema,
+  BrowserErrorSchema,
+  ErrorLogResponseSchema,
+  LoggedErrorSchema,
   ApiErrorSchema,
   DoorStateSchema,
   CycleEventSchema,
@@ -110,6 +113,12 @@ export type AdminDevicesResponse = z.infer<typeof AdminDevicesResponseSchema>;
 export type AdminDevicesRequest = z.infer<typeof AdminDevicesRequestSchema>;
 
 export type DeviceRelabel = z.infer<typeof DeviceRelabelSchema>;
+
+export type BrowserError = z.infer<typeof BrowserErrorSchema>;
+
+export type LoggedError = z.infer<typeof LoggedErrorSchema>;
+
+export type ErrorLogResponse = z.infer<typeof ErrorLogResponseSchema>;
 
 export type MachineHistoryResponse = z.infer<typeof MachineHistoryResponseSchema>;
 

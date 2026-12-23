@@ -3,6 +3,7 @@ import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
+import { createErrorLog } from "./error-log";
 
 /**
  * The usage log: a SQLite file on the server.
@@ -20,6 +21,7 @@ import { z } from "zod";
  *   name, order, maintenance flag and the SmartThings device it reads.
  * - `accounts` lists the SmartThings accounts the server reads with: a name, the
  *   encrypted token (null once it expired), and the machines it found.
+ * - `error_log` holds the errors for the admin's error page (see error-log.ts).
  */
 const MIGRATIONS = [
   `
@@ -146,6 +148,7 @@ export function openDatabase(path: string): DatabaseSync {
 
   db.exec("PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;");
   migrate(db);
+  createErrorLog(db);
 
   return db;
 }

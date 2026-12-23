@@ -7,6 +7,7 @@ import {
   AdminDevicesResponseSchema,
   AdminSessionResponseSchema,
   ApiErrorSchema,
+  ErrorLogResponseSchema,
   LiveResponseSchema,
   MachineHistoryResponseSchema,
   PollerStatusSchema,
@@ -137,6 +138,8 @@ export const adminApi = {
   renameAccount: (body: AccountRename) => request("admin/token", PollerStatusSchema, sendJson("PATCH", body)),
   removeAccount: (body: AccountRemove) => request("admin/token", PollerStatusSchema, sendJson("DELETE", body)),
   status: () => request("admin/status", PollerStatusSchema),
+  errors: () => request("admin/errors", ErrorLogResponseSchema),
+  clearErrors: () => request("admin/errors", ErrorLogResponseSchema, sendJson("DELETE", {})),
   devices: () => request("admin/devices", AdminDevicesResponseSchema),
   /** Renames a machine in the SmartThings app. */
   relabelDevice: (body: DeviceRelabel) => request("admin/devices", AdminDevicesResponseSchema, sendJson("PATCH", body)),
