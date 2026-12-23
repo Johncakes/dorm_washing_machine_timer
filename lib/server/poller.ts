@@ -125,6 +125,8 @@ interface PollerState {
   liveMemo: { key: string; snapshot: LiveSnapshot } | null;
   /** When a webhook event or target confirmation last arrived (ms), null for never: until then events can't be relied on. */
   webhookSeenAt: number | null;
+  /** Per account: the failure its reads are running into now, already printed. */
+  readFailures: Map<number, string>;
 }
 
 declare global {
@@ -144,6 +146,7 @@ const state: PollerState = (globalThis.__laundryPoller ??= {
   prunedAt: 0,
   liveMemo: null,
   webhookSeenAt: null,
+  readFailures: new Map(),
 });
 
 /** The configured key, or null. A temporary per-process key is useless after a restart, so the token isn't stored with one. */
@@ -389,8 +392,20 @@ async function readGroup(account: Account, devices: DeviceEntry[], now: number):
 
     return await readMachines(account.token ?? "", devices);
   } catch (error) {
+    noteReadFailure(account, error);
+
     return error instanceof UpstreamError ? error : new UpstreamError(503);
   }
+}
+
+/** Prints why an account's read failed, once per run of the same failure rather than every poll. */
+function noteReadFailure(account: Account, cause: unknown) {
+  const reason = String(cause);
+
+  if (state.readFailures.get(account.id) === reason) return;
+
+  state.readFailures.set(account.id, reason);
+  console.error(`[laundry] could not read the machines of ${account.name}:`, cause);
 }
 
 /** Applies a token-wide failure to its account: forgets an expired token, pauses after a rate limit or plan error. */
@@ -465,6 +480,7 @@ export async function pollOnce(now = Date.now()) {
         missed.push(...group.devices);
         handleFailure(group.account, result, now);
       } else {
+        state.readFailures.delete(group.account.id);
         readings.push(...result);
       }
     });
@@ -1093,6 +1109,7 @@ export function resetPoller() {
     prunedAt: 0,
     liveMemo: null,
     webhookSeenAt: null,
+    readFailures: new Map(),
   });
 }
 

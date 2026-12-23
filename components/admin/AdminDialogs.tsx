@@ -1,6 +1,7 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
 import { useCallback, useEffect } from "react";
 import { useAdmin } from "@/hooks/useAdmin";
 import { adminStatusQuery, isNotAdmin, queryKeys } from "@/lib/laundry/queries";
@@ -82,6 +83,9 @@ function Accounts({ onClose }: { onClose: () => void }) {
       {status.data && <TokenPanel poller={status.data} onChanged={reload} embedded />}
 
       <div className="accounts-foot">
+        <Link className="bar-button" href="/admin/errors">
+          오류 기록
+        </Link>
         <button
           type="button"
           className="bar-button"

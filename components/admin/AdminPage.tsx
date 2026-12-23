@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useAdmin } from "@/hooks/useAdmin";
 import { useHourCycle } from "@/hooks/useHourCycle";
 import { Brand } from "../Brand";
@@ -20,6 +21,11 @@ export function AdminPage() {
       <header className="bar">
         <Brand />
         <div className="bar-actions">
+          {view === "signedIn" && (
+            <Link className="bar-button" href="/admin/errors">
+              오류 기록
+            </Link>
+          )}
           {view === "signedIn" && (
             <button type="button" className="bar-button" onClick={signOut}>
               <SignOutIcon />
